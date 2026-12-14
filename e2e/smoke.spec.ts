@@ -54,3 +54,31 @@ test("SMOKE-4 @smoke diagram", async ({ request }) => {
     })
     .toEqual(expect.arrayContaining(["Start", "Process", "End"]));
 });
+
+test("SMOKE-5 @smoke eval run", async ({ request }) => {
+  test.setTimeout(150_000);
+  const { taskModel } = (await (await request.get("/api/settings")).json()) as { taskModel: string };
+  const suite = (await (await request.get("/api/evals/suite")).json()) as {
+    groups: { id: string; cases: unknown[] }[];
+  };
+  const titleCases = suite.groups.find((g) => g.id === "title")?.cases.length ?? 0;
+
+  const started = await request.post("/api/evals/runs", {
+    data: { models: [taskModel], groups: ["title"], attemptsPerCase: 1 },
+  });
+  expect(started.status(), await started.text()).toBe(201);
+  const { id } = (await started.json()) as { id: string };
+
+  await expect
+    .poll(async () => ((await (await request.get(`/api/evals/runs/${id}`)).json()) as { status: string }).status, {
+      timeout: 120_000,
+    })
+    .toBe("done");
+
+  const run = (await (await request.get(`/api/evals/runs/${id}`)).json()) as { summary: { cost: number }[] };
+  const results = (await (await request.get(`/api/evals/runs/${id}/results`)).json()) as { outcome: string }[];
+  expect(results).toHaveLength(titleCases);
+  for (const r of results) expect(["pass", "fail", "not_run"]).toContain(r.outcome);
+  expect(results.some((r) => r.outcome === "pass")).toBe(true);
+  expect(run.summary[0]?.cost).toBeGreaterThanOrEqual(0);
+});

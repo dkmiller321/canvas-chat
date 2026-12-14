@@ -335,3 +335,148 @@ The panel keeps `diagram-source` / `mermaid-source` / `mermaid-apply` (renamed o
 **E2E-51 @stage16 DOT, PlantUML and D2 (G10).** For each of S26–S29, in a fresh chat, version 1 has no `image` elements and its labels include, respectively: `Build`, `Test`, `Deploy` (Deploy is a `diamond`; 2 arrows); `User`, `Web App`, `Orders DB`, `browses`, `reads` (2 arrows); `AWS`, `Load balancer`, `App`, `Users`, `HTTPS` (with direction down, Load balancer is above App); `Alice`, `Bob`, `Hello`, `Hi`.
 
 **E2E-52 @stage16 source panel in other languages (G10).** Send S26. Click `diagram-source`: `source-language` is `dot` and `mermaid-source` contains `deploy [label="Deploy", shape=diamond];`. Replace `Deploy` with `Release` and click `mermaid-apply`: a new version by `user` has labels including `Release` and not `Deploy`. Select `d2` in `source-language`, fill `mermaid-source` with `a: Alpha\nb: Beta\na -> b`, and click `mermaid-apply`: a new version by `user` has labels including `Alpha` and `Beta`. Fill it with `a -> {` and apply: an error containing `line 1` shows in the panel and no version is added.
+
+## 6. Addendum C — v1.3 stages 17–18 (model evals)
+
+Same rules as above. The terms suite, case, attempt and run are defined in PRD Addendum C. Below, **k(g)** is the number of cases in group `g`, and **cases** is the number of cases in the whole suite; specs read both from `GET /api/evals/suite`, so they keep passing when the suite grows.
+
+### 6.1 Harness
+
+**Reset.** `POST /api/test/reset` also cancels an active run and truncates `eval_runs` and `eval_results`.
+
+**Mock model list.** With `MOCK_LLM=1` nothing is fetched from OpenRouter. The model list is fixed:
+
+| Model id | In `ALLOWED_MODELS` | Tool calling | Behaviour in a run |
+|---|---|---|---|
+| `mock/alpha` | Yes | Yes | Passes every case (S30) |
+| `mock/beta` | Yes | Yes | As `mock/alpha`, except S31–S36 |
+| `mock/gamma` | No | Yes | Passes every case, slowly, and costs far more than its estimate |
+| `mock/delta` | No | Yes | As `mock/alpha` |
+| `mock/no-tools` | No | No | Cannot be tested |
+
+Any other id is unknown. Every listed model has the same published price: $1 per million input tokens and $5 per million output tokens. At that price the estimate for one model with every group and 3 attempts must come out above $0.01 and below the default cap of $2; several scenarios rely on both.
+
+**Mock calls in a run.** Each call reports 1,000 input tokens and 200 output tokens. A call takes 100 ms and has a recorded cost of $0.002; a `mock/gamma` call takes 1 s and has a recorded cost of $0.25.
+
+**Stage 17 has no page.** Its specs use the API only. In the MCP walkthrough, make the same calls with `fetch` from a page of the app.
+
+### 6.2 API
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/evals/suite` | `{ version, groups: [{ id, name, role, cases: [{ id, request }] }] }`. `role` is `main` or `task`. |
+| `GET /api/evals/models?id=<model id>` | 200 with `{ id, allowed, supportsTools, price }` for a listed model (`price` is `{ input, output }` in dollars per million tokens, or null). 404 for an unknown id. |
+| `POST /api/evals/estimate` | Body `{ models, groups?, attemptsPerCase? }`. Returns `{ models: [{ id, calls, cost }] }`. `calls` is the cases in the chosen groups times the attempts. `cost` is in dollars, or null when the price is unknown. |
+| `POST /api/evals/runs` | Body `{ models, groups?, attemptsPerCase?, costCap? }`. Defaults: every group, 3 attempts, a cap of 2. Returns 201 with `{ id }`. Returns 400 with `{ error }` for a refused request, and 409 while another run is active. |
+| `GET /api/evals/runs` | Every run, newest first: `[{ id, status, models, createdAt }]` |
+| `GET /api/evals/runs/:id` | `{ id, status, suiteVersion, models, groups, attemptsPerCase, costCap, progress: { done, total }, summary }`. `summary` has one entry per model: `{ model, cost, medianMs, groups: [{ group, passed, failed, notRun, firstTry }] }`. `firstTry` counts passes that needed no retry; it is a number for `edit-document`, `rewrite-selection`, `edit-diagram` and `edit-selected-shapes`, and null for the other groups. 404 for an unknown id. |
+| `GET /api/evals/runs/:id/results` | One entry per model, case and attempt: `{ model, group, caseId, attemptNo, outcome, failedCheck, reason, firstTry, durationMs, inputTokens, outputTokens, cost, transcript }`. `outcome` is `pass`, `fail` or `not_run`. Attempts that a cancel or the cap prevented are listed as `not_run`. |
+| `POST /api/evals/runs/:id/cancel` | 200. The run's status becomes `cancelled`. |
+| `DELETE /api/evals/runs/:id` | 204 for a finished run, 409 for the active one |
+
+The ten group ids, in suite order: `chat-answer`, `create-document`, `edit-document`, `rewrite-selection`, `quick-actions`, `title`, `create-code`, `create-diagram`, `edit-diagram`, `edit-selected-shapes`.
+
+### 6.3 Selectors
+
+| testid | Element |
+|---|---|
+| `evals-link` | Sidebar link to `/evals` |
+| `eval-model` / `eval-model-remove` | A selected model (multiple; has `data-model-id`) and its remove button |
+| `eval-model-input` / `eval-model-add` / `eval-model-error` | The field for a model id, its Add button, and the message shown when an id is refused |
+| `eval-group` | The checkbox for a task group (multiple); has `data-group-id` |
+| `eval-attempts` / `eval-cap` | The attempts-per-case and spending-cap inputs |
+| `eval-estimate` | The estimate for one model (multiple); has `data-model-id` and `data-calls` |
+| `eval-cap-warning` | The message shown while an estimate is above the cap |
+| `eval-limit-note` | The note that sequence diagrams are not tested |
+| `eval-run` / `eval-cancel` | Start and cancel |
+| `eval-status` | The run's status; has `data-status` (`running`, `done`, `cancelled`, `capped` or `interrupted`) |
+| `eval-progress` | Progress for one model (multiple); has `data-model-id`, `data-done` and `data-total` |
+| `eval-results` | The comparison table |
+| `eval-cell` | One model's result for one group (multiple); has `data-model-id`, `data-group-id`, `data-passed`, `data-failed` and `data-not-run`, plus `data-first-try` on the four edit groups |
+| `eval-model-cost` / `eval-model-time` | Total cost (has `data-cost`, in dollars) and median time for one model; each has `data-model-id` |
+| `eval-compare` | The comparison line for a model after the first; has `data-model-id` |
+| `eval-attempt` | One attempt in a cell's detail list (multiple); has `data-outcome` and `data-first-try` |
+| `eval-attempt-detail` / `eval-failed-check` / `eval-transcript` | The opened attempt, its failed check (has `data-check`), and what the model sent |
+| `eval-set-default` / `eval-set-task` | Make a tested model the default or the task model; each has `data-model-id` |
+| `eval-env-hint` | The `.env` line shown for a tested model outside `ALLOWED_MODELS`; has `data-model-id` |
+| `eval-history-item` / `eval-history-delete` | A past run (has `data-run-id`) and its delete button |
+
+### 6.4 Mock scripts
+
+In a run, the mock is told which case it is answering, so these scripts never match on message text and cannot collide with S1–S29. "First case" and "second case" mean the order in `GET /api/evals/suite`.
+
+| Script | Applies to | Mock output | Result |
+|---|---|---|---|
+| S30 reference | Every call in a run, unless a script below applies | The case's **reference answer**: a known-good reply stored with the case in the suite (text, or the tool call that satisfies its checks) | `pass`, first try |
+| S31 late edit | `mock/beta`, first case of `edit-document` | First call: `edit_document` with `[{ find: "TEXT THAT DOES NOT EXIST", replace: "x" }]`. After the tool error: the reference answer. | `pass`, not first try |
+| S32 bad edit | `mock/beta`, second case of `edit-document` | The S31 first call, on every call | `fail`, check `edit-applies` |
+| S33 bad diagram | `mock/beta`, first case of `create-diagram` | `create_diagram` with Mermaid `flowchart LR\n  A[Start] -->`, on every call | `fail`, check `diagram-valid` |
+| S34 out of scope | `mock/beta`, first case of `edit-selected-shapes` | `update_diagram` with `[{ op: "preset", preset: "monochrome" }]`, on every call | `fail`, check `inside-selection` |
+| S35 needless tool | `mock/beta`, first case of `chat-answer` | `create_document` titled `Answer`, instead of a text reply | `fail`, check `no-tool-call` |
+| S36 rate limited | `mock/beta`, first case of `title` | Every call fails with HTTP 429 | `not_run`, reason contains `rate limit` |
+
+### 6.5 Scenarios
+
+**Stage 17 — Eval engine and suite**
+
+**E2E-53 @stage17 the suite (M1).** `GET /api/evals/suite` returns a positive integer `version` and exactly the ten groups of §6.2, in that order. Every group has at least 3 cases, and the suite has at least 30. Case ids are unique and every `request` is non-empty. `quick-actions` and `title` have role `task`; the other eight have role `main`.
+
+**E2E-54 @stage17 a clean run is sandboxed (M2, M3, M5, M10).** In one chat, send `Write a document about coffee` and then `Draw a login flowchart`. `POST /api/evals/runs` with `{ models: ["mock/alpha"] }` returns 201. Within 30 s the run's status is `done`, with `attemptsPerCase` 3, `costCap` 2 and `progress.done` equal to `progress.total`. The results hold cases × 3 entries. Every one is `pass` with 1,000 input tokens, 200 output tokens and a cost of 0.002. The summary's cost for `mock/alpha` is cases × 3 × 0.002, and `medianMs` is above 0. The user's data is untouched: `GET /api/conversations` still lists exactly one conversation, and both of its artifacts are still at version 1.
+
+**E2E-55 @stage17 scripted failures (M4, M12).** Run `{ models: ["mock/alpha", "mock/beta"], attemptsPerCase: 2 }` and wait for `done`. Every `mock/alpha` result is `pass`. For `mock/beta`:
+- First case of `edit-document`: both attempts are `pass` with `firstTry` false.
+- Second case of `edit-document`: both are `fail` with `failedCheck` `edit-applies`, and the transcript contains `TEXT THAT DOES NOT EXIST`.
+- First case of `create-diagram`: both are `fail` with `failedCheck` `diagram-valid`.
+- First case of `edit-selected-shapes`: both are `fail` with `failedCheck` `inside-selection`, and the transcript contains `preset`.
+- First case of `chat-answer`: both are `fail` with `failedCheck` `no-tool-call`.
+- First case of `title`: both are `not_run`, with a reason containing `rate limit`.
+- Every other result is `pass` with `firstTry` true.
+
+The summary for `mock/beta` agrees: `edit-document` has passed 2 × (k − 1), failed 2 and firstTry 2 × (k − 2); `title` has passed 2 × (k − 1), failed 0 and notRun 2.
+
+**E2E-56 @stage17 models and estimate (M6, M7).** `GET /api/evals/models` answers: `mock/alpha` is allowed and supports tools, with a non-null price; `mock/gamma` is not allowed and supports tools; `mock/no-tools` does not support tools; `mock/missing` is a 404. `POST /api/evals/estimate` with `{ models: ["mock/alpha", "mock/gamma"], groups: ["title", "chat-answer"], attemptsPerCase: 2 }` returns, for each model, `calls` equal to (k(title) + k(chat-answer)) × 2 and a `cost` above 0. `POST /api/evals/runs` returns 400 for each of: `mock/no-tools`; `mock/missing`; five models; the same model twice; `attemptsPerCase` 0; `attemptsPerCase` 11; an unknown group id; and `{ models: ["mock/alpha"], costCap: 0.01 }`, whose estimate is above the cap. Afterwards `GET /api/evals/runs` is empty.
+
+**E2E-57 @stage17 spending cap (M8).** Run `{ models: ["mock/gamma"] }`. Within 30 s its status is `capped`. The summary's cost for `mock/gamma` is at least 2 and at most 2.75 (the cap, plus the three other calls that can be in flight when it is reached). The results hold cases × 3 entries: between 8 and 11 are `pass`, and all the others are `not_run` with a reason containing `cap`.
+
+**E2E-58 @stage17 cancel, and one run at a time (M9).** Start `{ models: ["mock/gamma"], attemptsPerCase: 1, costCap: 50 }`. A second `POST /api/evals/runs` returns 409. Once `progress.done` is at least 1, `POST …/cancel` returns 200, and within 5 s the status is `cancelled`. At least one result is `pass`; all the others are `not_run` with a reason containing `cancel`; and `progress.total` equals cases. A new run then starts with 201.
+
+**Stage 18 — Evals page**
+
+**E2E-59 @stage18 page defaults (M1, M7, U13).** Click `evals-link`: the URL ends in `/evals`. There is one `eval-model`, for `mock/alpha`. There are ten `eval-group` checkboxes, all checked. `eval-attempts` has the value 3 and `eval-cap` the value 2. The `eval-estimate` for `mock/alpha` has `data-calls` equal to cases × 3, and its text contains `$`. `eval-limit-note` contains `sequence`. `eval-run` is enabled. Unticking the `title` group lowers `data-calls` by k(title) × 3.
+
+**E2E-60 @stage18 add models (M6).** On `/evals`, fill `eval-model-input` with `mock/missing` and click `eval-model-add`: `eval-model-error` is visible and there is still one `eval-model`. Do the same with `mock/no-tools`: `eval-model-error` contains `tool`. Add `mock/gamma`: a second `eval-model` and a second `eval-estimate` appear, and the error is gone. Add `mock/beta` and `mock/delta`: there are four models and `eval-model-add` is disabled. Click the `eval-model-remove` of `mock/gamma`: three models remain and the Add button is enabled again.
+
+**E2E-61 @stage18 run and compare (M10, M12, U12).** Select `mock/alpha` and `mock/beta`, set `eval-attempts` to 1 and click `eval-run`. `eval-status` has `data-status` `running`, and an `eval-progress` is shown for each model. Within 30 s the status is `done` and every `eval-progress` has `data-done` equal to `data-total`. In `eval-results`:
+- Every `mock/alpha` cell has `data-passed` k(g), `data-failed` 0 and `data-not-run` 0.
+- The `mock/beta` cell for `edit-document` has `data-passed` k − 1, `data-failed` 1 and `data-first-try` k − 2.
+- The `mock/beta` cells for `create-diagram`, `edit-selected-shapes` and `chat-answer` each have `data-failed` 1.
+- The `mock/beta` cell for `title` has `data-passed` k − 1, `data-failed` 0 and `data-not-run` 1.
+- Every other `mock/beta` cell has `data-failed` 0 and `data-not-run` 0.
+
+The `eval-model-cost` for `mock/alpha` has `data-cost` equal to cases × 0.002, and its `eval-model-time` is not empty. An `eval-compare` exists for `mock/beta` and contains `fewer`; none exists for `mock/alpha`.
+
+**E2E-62 @stage18 attempt detail (M11, U14).** After E2E-61's run, click the `mock/beta` cell for `edit-selected-shapes`. k `eval-attempt`s are listed, and exactly one has `data-outcome` `fail`. Click it: `eval-attempt-detail` is visible, `eval-failed-check` has `data-check` `inside-selection`, and `eval-transcript` contains `update_diagram` and `preset`. Click the `mock/beta` cell for `title`: one `eval-attempt` has `data-outcome` `not_run`, and its detail contains `rate limit`. Click the `mock/beta` cell for `edit-document`: one `eval-attempt` has `data-outcome` `pass` and `data-first-try` `false`, and its transcript contains `TEXT THAT DOES NOT EXIST`.
+
+**E2E-63 @stage18 cancel, and leaving the page (M9).** On `/evals`, remove `mock/alpha` and add `mock/gamma`. Set `eval-attempts` to 2 and `eval-cap` to 50, then click `eval-run` (the run needs about 15 s, which leaves room for the steps below). When the `eval-progress` has `data-done` of at least 1, note the value and click `new-chat`. After 2 s click `evals-link`: `eval-status` is still `running`, and `data-done` is higher than the noted value. Click `eval-cancel`: within 5 s the status is `cancelled`. `eval-results` is shown, the `data-passed` values add up to at least 1, the `data-not-run` values add up to more than 0, and `eval-run` is enabled again.
+
+**E2E-64 @stage18 spending cap (M8, U13).** On `/evals`, remove `mock/alpha` and add `mock/gamma`. Set `eval-cap` to 0.01: `eval-cap-warning` is visible and `eval-run` is disabled. Set it to 2: the warning is hidden and `eval-run` is enabled. Click `eval-run`: within 30 s `eval-status` has `data-status` `capped`, the `eval-model-cost` has `data-cost` between 2 and 2.75, and the `data-not-run` values add up to more than 0.
+
+**E2E-65 @stage18 adopt a model (M13, M15, U15).** On `/evals`, remove `mock/alpha`, add `mock/beta` and `mock/gamma`, untick every group except `title`, set `eval-attempts` to 1 and `eval-cap` to 50, and run to `done`. `eval-results` has cells for the `title` group only. Click the `eval-set-default` for `mock/beta`: `GET /api/settings` returns `defaultModel` `mock/beta`, and on `/` the `model-picker` shows `mock/beta`. Back on `/evals`, the finished run is still shown; click the `eval-set-task` for `mock/beta`: `GET /api/settings` returns `taskModel` `mock/beta`. For `mock/gamma` there is no `eval-set-default` and no `eval-set-task`; its `eval-env-hint` contains `ALLOWED_MODELS=` and `mock/gamma`.
+
+**E2E-66 @stage18 run history (M14).** With only the `title` group ticked and `eval-attempts` 1, run `mock/alpha` to `done`, then replace it with `mock/beta` and run again to `done`. Two `eval-history-item`s are listed, the `mock/beta` run first. Click the older one: every `eval-cell` has `data-model-id` `mock/alpha`. Reload the page: both items are still listed. Click the older item's `eval-history-delete`, and confirm if asked: one item remains, and `GET /api/evals/runs/:id` for the deleted run returns 404.
+
+**Smoke — real model**
+
+**SMOKE-5 @smoke eval run.** Read `taskModel` from `GET /api/settings`. `POST /api/evals/runs` with `{ models: [taskModel], groups: ["title"], attemptsPerCase: 1 }` returns 201. Within 120 s the status is `done`. The results hold k(title) entries, every outcome is `pass`, `fail` or `not_run`, at least one is `pass`, and the summary's cost is a number of 0 or more.
+
+### 6.6 Covered by unit tests, not E2E
+
+These cannot be shown through the browser or the mock, so each needs a unit test before its stage is done:
+
+- Every case's reference answer passes that case's checks, and each of S31–S35 fails the check it names.
+- A run builds the same instructions and tool definitions as the live feature it mirrors (M2).
+- A run that is still `running` when the server starts is marked `interrupted`.
+- Results from two suite versions are never combined in one summary (M14).
+- The estimate: calls, prompt size, output allowance and price, including the "unknown" case.
+
+M16 (reusing a model's latest results) is P2 and has no scenario.

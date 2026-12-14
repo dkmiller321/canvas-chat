@@ -296,3 +296,163 @@ Requested by the owner: "I don't want it to be just Mermaid." Diagrams can now b
 | G10 | Diagrams from a neutral graph, Graphviz DOT, PlantUML and D2, with the source viewable and editable | P1 |
 
 Supported language subsets are listed in `docs/DECISIONS.md` #23. Unsupported syntax fails with a line-numbered error that the model sees and can correct.
+
+## Addendum C — v1.3 model evals (Dec 13, 2026)
+
+Requested by the owner: "a feature that allows users to easily run evals", narrowed the same day to one use case, **deciding whether to switch models**. Every user has to pick a default model and a task model from the several hundred on OpenRouter, and today the only way to judge one is to use it for days. This addendum adds a built-in test suite that runs the app's own tasks against one or more models and shows pass rate, speed and cost side by side.
+
+It also measures two v1 success metrics that have never been measured (edits that apply without a retry, diagrams that render without errors), and it gives the open question about the default and task models a way to be answered. The non-goals are unchanged.
+
+Scenarios E2E-53 onward and mock scripts S30 onward go in `docs/E2E_TESTS.md` §6. They must be written before any code: stages 17 and 18 are not ready to build until they exist.
+
+### Terms
+
+| Term | Meaning |
+| --- | --- |
+| Suite | The list of cases that ships with the app. Its version number changes whenever a case or a check changes. |
+| Case | A starting state (nothing, a document or a diagram), a request, and code checks on the result |
+| Attempt | One execution of a case on one model. Each case gets several attempts, because model output varies. |
+| Run | The suite executed on one to four models |
+
+### User stories
+
+| # | As a user, I want to… | So that… |
+| --- | --- | --- |
+| U12 | test a model I'm considering against the one I use now | I know before switching whether it handles my documents and diagrams |
+| U13 | see what a run will cost before it starts, and cap it | testing never surprises me with a bill |
+| U14 | open a failed attempt and see what the model sent | I can judge whether that failure matters to me |
+| U15 | make a tested model my default or task model from the results | acting on the result is one click |
+
+### How a run works
+
+1. The user opens **Evals** from the sidebar. The current default model is already selected.
+2. They add up to three more models: any model in `ALLOWED_MODELS`, or any OpenRouter model id. A typed id is checked against OpenRouter's public model list, and must exist and support tool calling.
+3. The page shows how many model calls the run will make and an estimated cost for each model. The user can untick task groups, change the number of attempts per case and change the spending cap.
+4. The user starts the run. Progress is shown per model. Cancel stops the run within a few seconds and keeps the attempts that finished.
+5. The results show the models side by side. Any attempt can be opened.
+6. A tested model can be made the default or the task model.
+
+### Stages
+
+| Stage | Scope | Done when |
+| --- | --- | --- |
+| 17. Eval engine and suite | The built-in suite (cases, starting states, checks) for the ten task groups below; a runner that executes it with the live prompts and tools in a sandbox; run and result storage; cost recording, the spending cap and cancel; the run API | A run on the two mock models stores one result for every model, case and attempt, with the pass counts the mock scripts define, and adds no rows to `conversations`, `messages`, `artifacts` or `artifact_versions` |
+| 18. Evals page | `/evals`: model selection, estimate, live progress and cancel, comparison table, attempt detail, run history, set as default or task model | Testing two models from the page ends in a side-by-side table; a failed attempt opens to show the failed check and what the model sent; one click makes a tested model the default |
+
+### Requirements
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| M1 | A built-in suite covers every AI entry point of the app (see "The built-in suite"). It needs no setup and contains no user data. | P0 |
+| M2 | A case runs through the same instructions, tool definitions, context format, retry limits and deadlines as the live feature it mirrors. The code is shared, not copied. | P0 |
+| M3 | Runs are sandboxed. Starting states exist only in memory and results only in the eval tables. A run never reads or writes the user's conversations or artifacts. | P0 |
+| M4 | Every attempt is scored by code checks alone. Its outcome is pass, fail (with the failed check and a reason) or not run. | P0 |
+| M5 | Each case gets N attempts per model: 3 by default, 1 to 10 allowed | P0 |
+| M6 | One run tests one to four models. A model is any `ALLOWED_MODELS` entry, or any OpenRouter id that exists and supports tool calling. | P0 |
+| M7 | Before a run starts, the page shows the number of model calls and an estimated cost per model, from OpenRouter's published prices. It shows "unknown" when no price is available. | P0 |
+| M8 | A spending cap per run, $2.00 by default. A run whose estimate is above the cap cannot start. A run stops when its recorded cost reaches the cap. Recorded cost is what OpenRouter reports for each call. | P0 |
+| M9 | A run can be cancelled, and finished attempts are kept. Closing the page does not stop a run. Only one run is active at a time. | P0 |
+| M10 | A comparison table: for each model and task group, passes out of attempts; for each model, median time per attempt and total cost | P0 |
+| M11 | Attempt detail: outcome, failed check and reason, the model's text and tool calls, time, tokens and cost | P0 |
+| M12 | The edit groups report "applied first try" separately from "applied after a retry" | P0 |
+| M13 | A tested model can be set as the default or the task model from the results. For a model outside `ALLOWED_MODELS`, the page shows the line to add to `.env` instead. | P1 |
+| M14 | Run history: list, reopen and delete past runs. Results from different suite versions never appear in one table. | P1 |
+| M15 | The user chooses which task groups a run includes | P1 |
+| M16 | A model's latest results are reused instead of re-run when the suite version, groups and attempts match | P2 |
+
+### The built-in suite
+
+Each group mirrors one way the app calls a model. "Role" says which setting the group informs: the default model (main) or the cheaper task model.
+
+| Group | Mirrors | Role | Starting state | An attempt passes when |
+| --- | --- | --- | --- | --- |
+| Chat answer | Chat reply (C1) | Main | None, or an open document | The model answers in text and calls no tool |
+| Create document | `create_document` (D3) | Main | None | One document is created, with a title, a single top-level heading and the sections asked for |
+| Edit document | `edit_document` (D4) | Main | A document | The edit applies, the requested change is present, and every other line is unchanged |
+| Rewrite selection | Highlight-to-edit (D5) | Main | A document and a selected passage | The passage is replaced, the rest is unchanged, and no tool-call markup leaks into the text |
+| Quick actions | Quick actions (D6) | Task | A document | A rewrite is returned, the headings survive, and the action's own check holds (for example, "shorter" cuts the word count by at least 20%) |
+| Title | Auto title (C5) | Task | A first message | The title is a single short line with no Markdown |
+| Create code | `create_code` (D8) | Main | None | One code artifact is created in the language asked for, with no Markdown fence around the code |
+| Create diagram | `create_diagram` (G2, G3, G8, G10) | Main | None | The diagram passes the app's own validation and contains the nodes, connections and groups asked for |
+| Edit diagram | `update_diagram` (G4) | Main | A diagram | The operations apply, existing shapes keep their ids, and the requested change is present |
+| Edit selected shapes | "Ask AI" on shapes (G6) | Main | A diagram and selected shapes | The operations stay inside the selection, and the requested change is present |
+
+- **Size.** At least three cases per group, and 30 or more in total. The cases and their thresholds are code, versioned with the suite.
+- **Real failures.** The cases include the failures found in real-model testing on Sep 25, 2026: misquoted find text, invalid Mermaid, a group with no members, a whole-diagram restyle when only some shapes are selected, and a whole-document rewrite.
+- **Diagram kinds.** Diagram cases ask for flowcharts, architecture diagrams with groups, and class, state and ER diagrams. The model may answer in any accepted format (Mermaid, graph, DOT, PlantUML, D2 or element skeletons). Sequence diagrams are left out, because the app converts them only in the browser and the server cannot check them.
+- **Starting states** are written for the suite. Nothing from the user's conversations is ever sent in a run.
+
+### Scoring and results
+
+- **Pass** means every check held within the live feature's own limits, including the retry the live feature allows.
+- **Fail** covers what the user would experience as a failure: a failed check, a malformed tool call, no tool call where one was needed, or a timeout at the live feature's deadline.
+- **Not run** covers what is not the model's answer: a rate limit, a network error or a provider error that persists after one retry, and attempts that a cancel or the cap prevented. Not-run attempts are left out of pass rates and shown as a count.
+- Pass rates are always shown as counts ("7 of 9"), because the samples are small. The page does not name a winner.
+- For each model after the first, one factual line compares it with the first: how many more or fewer attempts passed, how many times faster or slower it was, and how many times the cost.
+
+### Cost and limits
+
+- The estimate is the number of calls, times each case's prompt size plus a fixed allowance for output, times the published price. It is labelled as an estimate.
+- At most four model calls are in flight at once.
+- An attempt ends as soon as its checks can be decided, so no call is made only to collect a closing remark.
+- The run executes inside the app's server process. There is no queue and no new service. A run that is still marked as running when the server starts is marked as interrupted.
+
+### Data model
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `eval_runs` | id, suite_version, models (JSON), groups (JSON), attempts_per_case, cost_cap, status (`running` \| `done` \| `cancelled` \| `capped` \| `interrupted`), created_at, finished_at | One row per run |
+| `eval_results` | id, run_id, model, case_id, attempt_no, outcome (`pass` \| `fail` \| `not_run`), failed_check, reason, first_try, duration_ms, input_tokens, output_tokens, cost, transcript (JSON) | One row per attempt. Immutable. |
+
+Cases live in code, not in the database. `POST /api/test/reset` also clears both tables.
+
+The only change to existing code paths is that the tool definitions take an artifact store: the Postgres one in the app, an in-memory one in a run. The existing E2E suite guards that change.
+
+### Non-functional requirements
+
+| Area | Requirement |
+| --- | --- |
+| Testability | With `MOCK_LLM=1`, the mock answers every case deterministically: `mock/alpha` passes every case and `mock/beta` fails a fixed, documented subset. Mock calls report fixed token counts and a fixed price, so the estimate, the recorded cost and the cap can be asserted. Nothing is fetched from OpenRouter in mock mode; the model list is a fixed mock list. One `@smoke` scenario runs a single group on the real task model. |
+| Duration | A full run on one model at default settings finishes within 10 minutes when the model answers a call in under 10 s |
+| Security | The API key stays on the server. A typed model id is validated before any call is made with it. |
+| Dependencies | No new runtime dependency |
+
+### Out of scope
+
+- Cases or suites written by the user, and saving a chat turn as a case.
+- Scoring by a judge model or by a human.
+- Side-by-side chat with several models.
+- Scoring real conversations, and reliability statistics from real use.
+- Comparing prompt variants.
+- Scheduled runs, CI runs, and exporting or sharing results.
+- Sequence diagram checks.
+- Changing `ALLOWED_MODELS` from the UI. It stays in `.env`.
+
+### Success metrics
+
+| Metric | Target |
+| --- | --- |
+| Time from opening the Evals page to a finished comparison of two models | Under 15 minutes, with no setup beyond choosing the models |
+| Rows a run writes to conversations, messages, artifacts or artifact versions | 0 |
+| Agreement with hands-on experience | On `inclusionai/ling-3.0-flash-vl`, if it is still available, "Edit selected shapes" scores clearly below that model's other groups, as found by hand on Sep 25, 2026 |
+| Repeatability | Two runs of the same model at default settings differ by under 10 points in overall pass rate |
+| Estimate accuracy | The recorded cost of a completed run is no more than twice its estimate |
+
+### Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| The suite is too easy or too hard to separate models | Medium | Build cases from real failures; check the result against the Sep 25 findings; version the suite so cases can be tuned |
+| Small samples are read as real differences | High | Counts instead of bare percentages; three attempts per case; no automatic winner |
+| A run costs more than expected | Medium | Estimate, cap, cancel, a limit on calls in flight, and the live deadlines and output caps |
+| Rate limits on free or small providers | Medium | Four calls at once at most; provider errors are retried once and then counted as not run, never as a fail |
+| Eval prompts drift from the live ones | Medium | Shared code (M2), and a unit test that fails if a run builds its instructions or tools differently from the live feature |
+| A diagram that fails only in the browser passes on the server | Low | Only kinds the server can validate are in the suite; the page states this limit |
+| OpenRouter's model list or prices are unavailable | Low | Allowed models can still be tested; the estimate shows "unknown"; the cap still applies to recorded cost |
+
+### Open questions
+
+- [ ] Are a $2.00 cap and three attempts per case the right defaults?
+- [ ] Should a tested model be addable to the allowed list from the UI? This addendum keeps `ALLOWED_MODELS` in `.env`.
+- [ ] Is the page called "Evals" or "Model tests"?
+- [ ] Which comes next: saving a chat turn as a case, side-by-side chat, or reliability statistics from real use?
