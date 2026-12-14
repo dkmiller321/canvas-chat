@@ -38,4 +38,20 @@ describe("parseEnv", () => {
   it("requires DATABASE_URL", () => {
     expect(() => parseEnv({ MOCK_LLM: "1" })).toThrow(/Invalid environment/);
   });
+
+  it("switches no module off by default", () => {
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1" }).disabledModules).toEqual([]);
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", DISABLED_MODULES: "" }).disabledModules).toEqual([]);
+  });
+
+  it("reads the modules to switch off, and keeps an id that no module has", () => {
+    const e = parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", DISABLED_MODULES: " evals , video,not-a-module " });
+    expect(e.disabledModules).toEqual(["evals", "video", "not-a-module"]);
+  });
+
+  it.each(["chat", "diagrams"])("refuses to switch %s off, and names it", (id) => {
+    expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", DISABLED_MODULES: `evals,${id}` })).toThrow(
+      new RegExp(`DISABLED_MODULES names ${id}, which cannot be switched off`),
+    );
+  });
 });

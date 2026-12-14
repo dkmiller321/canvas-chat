@@ -1,6 +1,6 @@
-import { getEvalModel } from "@/lib/llm/provider";
 import { runAttempt } from "./attempt";
 import type { EvalCase, EvalGroup } from "./case";
+import { getEvalModel } from "./model";
 import type { RunPlan } from "./plan";
 import { createRun, finishRun, insertResults, type NewResult, type RunStatus } from "./runs";
 import { SUITE_VERSION } from "./suite";

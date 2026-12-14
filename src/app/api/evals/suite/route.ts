@@ -1,6 +1,5 @@
-import { suiteOutline } from "@/lib/evals/suite";
+import { evals } from "@/modules/evals/gate";
+import { suiteOutline } from "@/modules/evals/suite";
 
 /** The built-in suite (M1): its groups and the request of every case. */
-export function GET() {
-  return Response.json(suiteOutline());
-}
+export const GET = evals.route(() => Response.json(suiteOutline()));

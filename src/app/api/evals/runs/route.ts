@@ -1,15 +1,14 @@
-import { estimatedTotal, planRun, runRequest } from "@/lib/evals/plan";
-import { startRun } from "@/lib/evals/run-manager";
-import { listRuns } from "@/lib/evals/runs";
+import { evals } from "@/modules/evals/gate";
+import { estimatedTotal, planRun, runRequest } from "@/modules/evals/plan";
+import { startRun } from "@/modules/evals/run-manager";
+import { listRuns } from "@/modules/evals/runs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return Response.json(await listRuns());
-}
+export const GET = evals.route(async () => Response.json(await listRuns()));
 
 /** Start a run (M5, M6, M8, M9). It keeps going after this response, in the server process. */
-export async function POST(req: Request) {
+export const POST = evals.route(async (req: Request) => {
   const parsed = runRequest.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: parsed.error.issues }, { status: 400 });
   const plan = await planRun(parsed.data);
@@ -24,4 +23,4 @@ export async function POST(req: Request) {
   const id = await startRun(plan, costCap);
   if (!id) return Response.json({ error: "Another run is active." }, { status: 409 });
   return Response.json({ id }, { status: 201 });
-}
+});

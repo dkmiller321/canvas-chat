@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createEvalMockModel } from "@/lib/llm/eval-mock";
+import { createEvalMockModel } from "@/modules/evals/mock-model";
 import { runAttempt } from "./attempt";
 import { EVAL_ARTIFACT_ID, GROUP_IDS, groupOfCase, type GroupId } from "./case";
 import { SUITE, groupsFor } from "./suite";

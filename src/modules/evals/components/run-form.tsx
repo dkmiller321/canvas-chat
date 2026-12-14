@@ -3,10 +3,10 @@
 import { Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { formatCost } from "@/lib/evals/compare";
-import type { ModelInfo } from "@/lib/evals/models";
-import type { RunPlan } from "@/lib/evals/plan";
-import type { SuiteOutline } from "@/lib/evals/suite";
+import { formatCost } from "@/modules/evals/compare";
+import type { ModelInfo } from "@/modules/evals/models";
+import type { RunPlan } from "@/modules/evals/plan";
+import type { SuiteOutline } from "@/modules/evals/suite";
 import { cn } from "@/lib/utils";
 import { errorOf, postJson } from "./api";
 

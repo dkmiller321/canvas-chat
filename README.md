@@ -262,6 +262,7 @@ flowchart LR
 - **Everything is versioned.** Every change by the AI or the user is stored as an immutable artifact version in Postgres. Diffs, restore and branching are built on that history.
 - **Diagrams are converted in the browser.** Mermaid becomes Excalidraw shapes through `mermaid-to-excalidraw`. Everything else (Mermaid class, state, ER and mind-map diagrams, JSON graphs, DOT, PlantUML and D2) is parsed into one neutral graph by our own parsers, then laid out as a compound graph and styled. PlantUML sequence diagrams are translated to Mermaid. DOT, PlantUML and D2 are also parsed on the server, so the model gets line-numbered syntax errors back.
 - **Exports render on the server.** PDF uses headless Chromium, DOCX uses the `docx` library, and diagram embeds are rendered into both.
+- **Features are modules.** One list in `src/modules/index.ts` declares each module's sidebar entry, startup work, test reset and chat tools, and the shell is built from it. A module with its own page (Evals) keeps its code and tables in `src/modules/<id>/`, and can be switched off with `DISABLED_MODULES` in `.env`.
 
 | Layer | Tech |
 | --- | --- |
@@ -270,7 +271,7 @@ flowchart LR
 | Editors | Tiptap v3, CodeMirror 6, Excalidraw 0.18 |
 | AI | Vercel AI SDK, OpenRouter provider, scripted mock model |
 | Data | Postgres 16, Drizzle ORM |
-| Tests | Vitest (276 unit tests), Playwright (66 E2E specs) |
+| Tests | Vitest (309 unit tests), Playwright (68 E2E specs) |
 
 ---
 

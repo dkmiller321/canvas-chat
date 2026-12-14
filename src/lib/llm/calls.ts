@@ -1,7 +1,8 @@
 import { stepCountIs, type StepResult, type ToolSet } from "ai";
 import type { ArtifactStore } from "@/lib/artifacts";
-import { chatTools, diagramSelectionTools, rewriteTools } from "@/lib/tools";
+import { diagramSelectionTools, rewriteTools } from "@/lib/tools";
 import { parseScene, summarizeScene } from "@/lib/tools/scene";
+import { toolsForChat } from "@/modules";
 import { loadArtifactContext } from "./artifact-context";
 import { buildInstructions } from "./context";
 import {
@@ -34,11 +35,11 @@ const oneRetry = [stepCountIs(2), toolSucceeded];
 /** A chat turn may take a few tool steps, e.g. a failed edit and its retry, then the closing remark. */
 const chatSteps = stepCountIs(5);
 
-/** A chat turn (C1): the agent sees the conversation's artifacts and may call any chat tool. */
+/** A chat turn (C1): the agent sees the conversation's artifacts and may call any tool a module adds to chat. */
 export async function chatCall(store: ArtifactStore, conversationId: string, openArtifactId: string | null) {
   return {
     instructions: buildInstructions(await loadArtifactContext(store, conversationId, openArtifactId)),
-    tools: chatTools(store, conversationId),
+    tools: toolsForChat(store, conversationId),
     stopWhen: chatSteps,
   };
 }

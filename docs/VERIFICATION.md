@@ -634,3 +634,31 @@ Checks:
 - `pnpm test:e2e` (dev server, mock model, throwaway Postgres): **66 passed / 0 failed** (3.4 min). Port 3000 was reserved by Windows after a restart, so the server ran on port 3456 (`next dev -p 3456`, then `BASE_URL=http://127.0.0.1:3456 pnpm test:e2e`).
 
 Not done: the fix was not run against a real model (the real case appeared once in 18 attempts, so it cannot be produced on demand), and the Docker image was not rebuilt. No E2E scenario covers this path; the unit tests drive the real SDK call with a mock model.
+
+## Stage 19 — Module structure (2026-12-14)
+
+What was built (PRD Addendum D, MOD1 to MOD7): one module list in `src/modules/index.ts`, with a declaration for Chat and one for Evals. The sidebar, the startup sequence, the test reset and the tools of a chat turn are built from it. Evals moved into `src/modules/evals/` (server code, components, its two tables, its model and mock) with `git mv`; nothing in it changed except import paths. `DISABLED_MODULES` switches a page module off. `GET /api/modules` lists the modules. `CLAUDE.md` has a "Modules" section.
+
+- `pnpm typecheck && pnpm test`: pass, **309/309** in 33 files (27 new: the module list, the off switch, the import rule, the gates, and `DISABLED_MODULES` in the env).
+- `pnpm format:check`: pass.
+- `pnpm exec drizzle-kit generate` after the tables moved to `src/modules/evals/schema.ts`: "No schema changes, nothing to migrate". No migration was added.
+- The structure tests can fail. With three rules broken on purpose (an import of the Evals module from `src/lib/library.ts`, the suite route's handler unwrapped, the gate removed from the Evals layout), `src/modules/structure.test.ts` failed 3 of 13, each naming the file. Restored: 13 of 13.
+- E2E on the dev server (mock model, throwaway Postgres on port 5439, server on port 3456 because Windows has port 3000 reserved): **67 passed / 0 failed** (3.4 min). That is E2E-01 to E2E-67. No spec of stages 0 to 18 was edited.
+- E2E-68 on a dev server started with `DISABLED_MODULES=evals,video`: **1 passed**.
+- The same two runs with Playwright starting the server itself (`E2E_PORT=3456`, and `MODULES_OFF=1` for the second): E2E-00 and E2E-67 pass; E2E-68 passes. Port 3456 was free afterwards.
+- E2E on a container (`docker build`, run against the throwaway Postgres, production build): **67 passed / 0 failed** (2.7 min). Restarted with `DISABLED_MODULES=evals,video`: `/evals`, `/video`, `/api/evals/suite`, `/api/evals/runs` and `/api/video/status` answer 404, `/` and `/settings` answer 200, and E2E-68 passes. The image and both containers were removed afterwards.
+- Startup work, on the dev server with a run marked `running` in the database: started with Evals switched off, the run stayed `running`; started with Evals on, it became `interrupted` with a finish time.
+- `DISABLED_MODULES=chat`: the server did not start. It printed "Invalid environment: DISABLED_MODULES names chat, which cannot be switched off" and exited with code 1.
+- MCP walkthrough (`playwright-headless`):
+  - E2E-67, modules on: `/api/modules` lists `chat` (no page, not switchable, five tools, three artifact kinds) and `evals` (`/evals`, switchable), both enabled. The sidebar has one element with `data-module-id`: the link `evals-link` to `/evals`, between New chat and Settings, with its icon. Clicking it opens `/evals` with the heading, the run form and ten task groups. Pass.
+  - E2E-68, modules off: `evals` is not enabled; there is no `evals-link`, no `video-link` and no element with `data-module-id`; New chat and Settings are still there; the five module paths answer 404 and `/settings` 200; `say hello` gets "Hello! I am the mock model and streaming works." Pass.
+
+Not run in this stage: the real-model smoke suite (nothing in this stage changes what is sent to a model; `attempt.test.ts` still holds a chat call's tools to the chat tool set). The specs of stages 20 to 23 fail, as expected, until those stages are built.
+
+Defects found and fixed before commit:
+1. **Building a chat call read the environment.** The first version of `toolsForChat` asked every module whether it was switched on, which reads `DISABLED_MODULES`. 40 unit tests that build chat calls without an environment failed. A module that adds nothing to chat is now skipped before its switch is read.
+
+What surprised me:
+- **A proxy would have changed every request.** The obvious way to switch a module's routes off is one `proxy.ts`. Next's bundled guide says that once a proxy exists, every request body is buffered with a 10 MB limit, and that the matcher must be a constant. The gate in each route avoids both (DECISIONS #41).
+- **`notFound()` works in a route handler in Next 16** and serves a real 404, on the dev server and in the production build. For the page, the status is 404 because the gate runs in a layout before anything streams.
+- **A long shell command made of several heredocs was refused by the harness's safety check** (it could not parse it), so nothing in it ran. The same edits went through the file tools.

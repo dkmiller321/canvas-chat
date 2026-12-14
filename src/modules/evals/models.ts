@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { MOCK_EVAL_MODELS, MOCK_EVAL_PRICE } from "@/lib/llm/eval-mock";
+import { MOCK_EVAL_MODELS, MOCK_EVAL_PRICE } from "@/modules/evals/mock-model";
 
 /** Dollars per million tokens. */
 export type Price = { input: number; output: number };

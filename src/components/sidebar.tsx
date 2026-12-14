@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, MessageSquare, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { MessageSquare, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/button";
 import type { ConversationListItem } from "@/lib/conversations";
 import { cn } from "@/lib/utils";
 
-export function Sidebar() {
+/** A page module's sidebar entry, as the server renders it from the module list. */
+export type ModuleLink = { id: string; name: string; href: string; icon: React.ReactNode };
+
+export function Sidebar({ moduleLinks }: { moduleLinks: ModuleLink[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const { startNewChat, conversationsVersion, conversationsChanged } = useAppState();
@@ -147,11 +150,13 @@ export function Sidebar() {
       </nav>
 
       <div className="flex flex-col gap-1 border-t p-2">
-        <Button asChild variant="ghost" size="sm" className="justify-start">
-          <Link href="/evals" data-testid="evals-link">
-            <FlaskConical /> Evals
-          </Link>
-        </Button>
+        {moduleLinks.map((m) => (
+          <Button key={m.id} asChild variant="ghost" size="sm" className="justify-start">
+            <Link href={m.href} data-testid={`${m.id}-link`} data-module-id={m.id}>
+              {m.icon} {m.name}
+            </Link>
+          </Button>
+        ))}
         <div className="flex items-center gap-1">
           <Button asChild variant="ghost" size="sm" className="flex-1 justify-start">
             <Link href="/settings" data-testid="settings-link">

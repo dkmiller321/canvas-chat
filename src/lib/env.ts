@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const MOCK_MODELS = ["mock/alpha", "mock/beta"];
+/** Modules that DISABLED_MODULES may not name: only a module with its own page can be switched off (PRD MOD6). */
+export const ALWAYS_ON_MODULES = ["chat", "diagrams"];
 
 const csv = z
   .string()
@@ -23,6 +25,7 @@ const schema = z
       .enum(["0", "1", ""])
       .optional()
       .transform((v) => v === "1"),
+    DISABLED_MODULES: csv,
     HOST: z.string().default("127.0.0.1"),
     PORT: z.coerce.number().int().positive().default(3000),
   })
@@ -37,6 +40,8 @@ const schema = z
       allowedModels,
       defaultModel,
       taskModel,
+      /** Module ids. An id that this version has no module for is ignored. */
+      disabledModules: e.DISABLED_MODULES,
       host: e.HOST,
       port: e.PORT,
     };
@@ -51,6 +56,11 @@ const schema = z
     ] as const) {
       if (!e.allowedModels.includes(value)) {
         ctx.addIssue({ code: "custom", message: `${name} (${value}) must be one of ALLOWED_MODELS` });
+      }
+    }
+    for (const id of e.disabledModules) {
+      if (ALWAYS_ON_MODULES.includes(id)) {
+        ctx.addIssue({ code: "custom", message: `DISABLED_MODULES names ${id}, which cannot be switched off` });
       }
     }
     if (!e.mockLlm && !e.openRouterApiKey) {

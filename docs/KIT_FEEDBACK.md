@@ -230,3 +230,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 61. **[contract] The draft test reset would have emptied the whole media folder.** A mock run pointed at the owner's folder would have deleted their clips, the same kind of loss as the suite wiping the owner's chats (#46, #56). The reset now deletes only the files of the clips it removes, and the Playwright config pins the suite's own `MEDIA_DIR`.
     - *Kit change:* a test reset should say what it deletes row by row, never "everything in a place", and the suite should pin every storage path it writes to.
+
+### 2026-12-14 · v1.4 modules (stage 19)
+
+62. **[stack] The framework's "one place for cross-cutting rules" had a cost for every request.** A Next 16 `proxy.ts` would have switched a module's routes off in one file. The bundled guide says a proxy makes Next buffer every request body (10 MB limit) and needs a constant matcher. I chose a gate in each route plus a unit test that proves none was missed.
+    - *Kit change:* in CLAUDE.md's stack notes, add: "Before adding a proxy (middleware), read its guide in `node_modules/next/dist/docs/` for what it changes for requests that it does not touch."
+
+63. **[process] A new test that enforces a rule on the source tree passed on its first run, which proved nothing.** I broke each rule once on purpose (a forbidden import, an unwrapped handler, an ungated layout) and watched three tests fail with the file's name.
+    - *Kit change:* in the per-stage checklist: "for a test that checks the code's structure, break the rule once and record that the test failed".
+
+64. **[process] Code that pure unit tests reach must not read the environment.** Building the chat tools from the module list read `DISABLED_MODULES`, and 40 unit tests that have no environment failed. One run of `pnpm test` caught it.
+    - *Kit change:* add to Conventions: "functions that build model calls or tool sets take what they need as arguments; they do not call `env()`", or name the functions that may.
+
+65. **[env] The reserved port (#58) cost five manual server starts in this stage.** The Playwright config now reads `E2E_PORT`, so `E2E_PORT=3456 pnpm test:e2e` starts its own server. Before that, the config's own way of starting the switched-off server could not be exercised on this machine at all.
+    - *Kit change:* put the port variable in the kit's Playwright config from the start (the change #58 asked for).
+
+66. **[tooling] The harness refused one long shell command built from many heredocs**, because it could not be sure how the shell would read it. Nothing ran. Writing each file with the file tools worked.
+    - *Kit change:* in KICKOFF.md's working notes: "create and edit files with the file tools; keep shell commands short and single-purpose".

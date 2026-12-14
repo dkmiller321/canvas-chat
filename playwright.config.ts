@@ -2,7 +2,9 @@ import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const externalBaseUrl = process.env.BASE_URL;
-const baseURL = externalBaseUrl ?? "http://127.0.0.1:3000";
+// The port of the dev server Playwright starts. Windows sometimes reserves 3000; set E2E_PORT then.
+const port = process.env.E2E_PORT ?? "3000";
+const baseURL = externalBaseUrl ?? `http://127.0.0.1:${port}`;
 const smoke = process.env.RUN_SMOKE === "1";
 // E2E-68 needs a server with modules switched off, so it has a run of its own (docs/E2E_TESTS.md §7.1).
 const modulesOff = process.env.MODULES_OFF === "1";
@@ -39,12 +41,12 @@ export default defineConfig({
   webServer: externalBaseUrl
     ? undefined
     : {
-        command: "pnpm dev",
+        command: `pnpm exec next dev -H 127.0.0.1 -p ${port}`,
         url: `${baseURL}/api/health`,
         // A server that is already running was not started with the switched-off modules.
         reuseExistingServer: !process.env.CI && !modulesOff,
         timeout: 180_000,
         // The switched-off run is a mock run even when RUN_SMOKE is set.
-        env: smoke && !modulesOff ? { MOCK_LLM: "0" } : mockEnv,
+        env: { ...(smoke && !modulesOff ? { MOCK_LLM: "0" } : mockEnv), PORT: port },
       },
 });

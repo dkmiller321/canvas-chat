@@ -39,12 +39,27 @@ These packages are pre-approved. **Ask before adding any other runtime dependenc
 
 ## Conventions
 
-- `src/` layout: `app/` (routes), `components/`, `lib/` (server logic), `lib/llm/` (provider + mock), `lib/tools/` (agent tools), `db/` (schema, migrations).
+- `src/` layout: `app/` (routes), `components/`, `lib/` (server logic), `lib/llm/` (provider + mock), `lib/tools/` (agent tools), `db/` (schema, migrations), `modules/` (the module list and each page module's folder).
 - Env is read once in `src/lib/env.ts` with zod; nothing else reads `process.env`.
 - Agent tools are pure functions of (input, current artifact) → new content, unit-tested in isolation. Route handlers only wire them up.
 - Every artifact change writes a new row in `artifact_versions`. Never update a version in place.
 - Errors propagate to one handler per route. No blanket try/catch, retry decorators or logging wrappers unless a real failure motivates them.
 - Commit after each stage with the message `stage N: <summary>`.
+
+## Modules
+
+A new feature area is a module (PRD Addendum D). `src/modules/index.ts` is the one list of modules, and the shell is built from it: the sidebar, the startup sequence, the test reset and the tools of a chat turn. No shell file names a module's feature.
+
+To add a module with its own page:
+
+1. Put its code in `src/modules/<id>/`: server logic, components, and its tables in `schema.ts` (drizzle-kit reads every `src/modules/*/schema.ts`; run `pnpm db:generate` for the migration).
+2. Add `gate.ts` (`moduleGate("<id>")`) and `module.ts`, which declares the id and name, the sidebar entry with the URL prefixes of its routes, its startup work, its test reset, and any tools and artifact kinds it adds to chat. Load heavy code inside the hooks with `import()`.
+3. Add the declaration to the list in `src/modules/index.ts`.
+4. Put its route files under `src/app/`, inside the declared URL prefixes. They only wire the module up. Wrap every route handler in `gate.route(...)` and call `gate.check()` in a `layout.tsx` above its pages, so `DISABLED_MODULES` can switch it off.
+
+The import rule: code outside `src/modules/<id>/` uses the module only through its route files and the module list. A page module may import core, and Chat or Diagrams code where the PRD declares the link. It never imports another page module. `src/modules/structure.test.ts` enforces the rule and the gates.
+
+The sidebar link's `data-testid` is `<id>-link`.
 
 ## Workflow
 

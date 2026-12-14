@@ -1,8 +1,8 @@
 import { asc, count, desc, eq, sql } from "drizzle-orm";
 import { db, type Db } from "@/db/client";
-import { evalResults, evalRuns } from "@/db/schema";
 import type { AttemptResult } from "./attempt";
 import { groupOfCase, type Step } from "./case";
+import { evalResults, evalRuns } from "./schema";
 import { summarize } from "./summary";
 
 /** Storage for runs and their results (PRD Addendum C, data model). */

@@ -1,6 +1,6 @@
-import { Evals } from "@/components/evals/evals";
+import { Evals } from "@/modules/evals/components/evals";
 import { env } from "@/lib/env";
-import { suiteOutline } from "@/lib/evals/suite";
+import { suiteOutline } from "@/modules/evals/suite";
 import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";

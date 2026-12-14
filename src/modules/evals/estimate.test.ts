@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { MOCK_EVAL_PRICE } from "@/lib/llm/eval-mock";
+import { MOCK_EVAL_PRICE } from "@/modules/evals/mock-model";
 import { OUTPUT_ALLOWANCE, caseSize, estimateCost, promptTokens } from "./estimate";
 import { SUITE } from "./suite";
 

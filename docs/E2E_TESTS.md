@@ -491,6 +491,8 @@ Same rules as above. The terms core, module, page module, clip, still and video 
 
 **Reset.** `POST /api/test/reset` also stops the video worker's jobs, removes every clip with its attempts, its spend rows and its media files, and clears the saved model choices. It deletes only the files of the clips it removes, never the whole media folder. It answers 200 whichever modules are switched off.
 
+**Port.** Playwright starts the dev server on port 3000. Set `E2E_PORT` to use another port, for example when Windows has reserved 3000 (`E2E_PORT=3456 pnpm test:e2e`).
+
 **Switched-off run.** E2E-68 needs a server started with `DISABLED_MODULES=evals,video`. An id in `DISABLED_MODULES` that this version has no module for is ignored, so the same run works in stage 19, before the Video module exists. `MODULES_OFF=1 pnpm test:e2e` starts one and runs only the scenarios tagged `@modules-off`; every other run leaves them out. No other server may be using the port. Against a server started by hand, set `MODULES_OFF=1` and `BASE_URL`.
 
 **Mock providers.** With `MOCK_LLM=1`, the prompt rewrite, the image provider, the video provider and the model lists are scripted fakes (§7.4), and nothing is fetched from OpenRouter. The mock image model is `mock/image` and the mock video model is `mock/video`, whatever `.env` names. The text model is the task model. The mock providers report a cost for every call that succeeds, so every spend row made by a mock has source `reported`.

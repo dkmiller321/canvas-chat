@@ -3,10 +3,10 @@
 import { Check, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { compareLine, formatCap, formatCost, formatSeconds, ranOf, totalsOf } from "@/lib/evals/compare";
-import type { RunDto } from "@/lib/evals/runs";
-import type { SuiteOutline } from "@/lib/evals/suite";
-import type { GroupSummary } from "@/lib/evals/summary";
+import { compareLine, formatCap, formatCost, formatSeconds, ranOf, totalsOf } from "@/modules/evals/compare";
+import type { RunDto } from "@/modules/evals/runs";
+import type { SuiteOutline } from "@/modules/evals/suite";
+import type { GroupSummary } from "@/modules/evals/summary";
 import type { AppSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { getJson } from "./api";

@@ -2,7 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { RunListItem } from "@/lib/evals/runs";
+import type { RunListItem } from "@/modules/evals/runs";
 import { cn } from "@/lib/utils";
 import { formatRunDate } from "./run-view";
 

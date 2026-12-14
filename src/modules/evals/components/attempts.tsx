@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatCost, formatSeconds } from "@/lib/evals/compare";
-import type { ResultDto } from "@/lib/evals/runs";
+import { formatCost, formatSeconds } from "@/modules/evals/compare";
+import type { ResultDto } from "@/modules/evals/runs";
 import { cn } from "@/lib/utils";
 import { getJson } from "./api";
 

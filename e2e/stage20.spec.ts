@@ -72,7 +72,10 @@ test("E2E-69 @stage20 idea to still", async ({ request }) => {
   expect((await request.get(clipUrl(id, "/video"))).status()).toBe(404);
   expectCost(clip.cost, { text: COST.text, image: COST.still, video: 0 });
 
-  const wide = await getClip(request, await makeClip(request, "a red fox in snow", { aspectRatio: "16:9", preset: "orbit" }));
+  const wide = await getClip(
+    request,
+    await makeClip(request, "a red fox in snow", { aspectRatio: "16:9", preset: "orbit" }),
+  );
   expect(wide).toMatchObject({ aspectRatio: "16:9", preset: "orbit" });
   expect(wide.motionPrompt?.startsWith(`${PHRASE.orbit} `)).toBe(true);
 
@@ -191,7 +194,9 @@ test("E2E-72 @stage20 retry and failure", async ({ request }) => {
 test("E2E-73 @stage20 restart", async ({ request }) => {
   const id = await makeClip(request, "a slow river [slow-video]");
   await animate(request, id);
-  await expect.poll(async () => (await getClip(request, id)).attempts[0]?.status, { timeout: 10_000 }).toBe("in_progress");
+  await expect
+    .poll(async () => (await getClip(request, id)).attempts[0]?.status, { timeout: 10_000 })
+    .toBe("in_progress");
 
   expect((await request.post("/api/test/video/restart")).status()).toBe(200);
 

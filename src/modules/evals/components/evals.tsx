@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RunDto, RunListItem } from "@/lib/evals/runs";
-import type { SuiteOutline } from "@/lib/evals/suite";
+import type { RunDto, RunListItem } from "@/modules/evals/runs";
+import type { SuiteOutline } from "@/modules/evals/suite";
 import { errorOf, getJson, postJson } from "./api";
 import { RunForm, type RunRequest } from "./run-form";
 import { RunHistory } from "./run-history";
