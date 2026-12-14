@@ -1,5 +1,5 @@
 import type { VideoRequest } from "../policy";
-import { ASPECT_RATIOS } from "../presets";
+import { ASPECT_RATIOS, missingShapes } from "../presets";
 import type { Picture, VideoJobStatus, VideoProvider } from "../types";
 import {
   errorMessage,
@@ -105,7 +105,7 @@ export function checkVideoModel(
   const ratios = entry.supported_aspect_ratios;
   if (ratios) {
     const missing = ASPECT_RATIOS.filter((ratio) => !ratios.includes(ratio));
-    if (missing.length > 0) problems.push(`${id} does not offer the aspect ratio ${missing.join(", ")}.`);
+    if (missing.length > 0) problems.push(missingShapes(id, missing));
   }
   return { problem: problems.length > 0 ? problems.join(" ") : null, muteAudio: entry.generate_audio === true };
 }

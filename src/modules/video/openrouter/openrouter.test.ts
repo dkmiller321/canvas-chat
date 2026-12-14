@@ -172,7 +172,7 @@ describe("the image model check", () => {
       id: "provider/square",
       supported_parameters: { aspect_ratio: { type: "enum", values: ["1:1"] }, input_references: refs },
     };
-    expect(checkImageModel(entry).problem).toBe("provider/square does not offer the aspect ratio 9:16, 16:9.");
+    expect(checkImageModel(entry).problem).toBe("provider/square does not offer the aspect ratios 9:16 and 16:9.");
   });
 
   it("refuses a model that takes no reference image, or has no shape setting", () => {
@@ -330,7 +330,7 @@ describe("the video model check", () => {
     expect(checkVideoModel(entry, wanted).problem).toBe(
       "provider/video does not offer 5-second clips (it offers 4, 8). " +
         "provider/video does not offer 720p (it offers 1080p). " +
-        "provider/video does not offer the aspect ratio 9:16, 1:1.",
+        "provider/video does not offer the aspect ratios 9:16 and 1:1.",
     );
   });
 

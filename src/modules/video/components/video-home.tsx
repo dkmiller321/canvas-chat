@@ -2,21 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { isPending } from "../labels";
-import type { VideoStatus } from "../models";
+import type { ModelsInUse, VideoStatus } from "../models";
 import type { ClipSummary } from "../view";
 import { loadClips, loadStatus } from "./api";
 import { ClipForm, type ClipDraft } from "./clip-form";
 import { ClipLibrary } from "./clip-library";
+import { ModelPicker } from "./model-picker";
 import { SpendMeter } from "./spend";
 
-type Props = { status: VideoStatus; clips: ClipSummary[]; draft: ClipDraft };
+type Props = { status: VideoStatus; models: ModelsInUse; clips: ClipSummary[]; draft: ClipDraft };
 
 /** How often the library is read again while a clip in it is still being made. */
 const LIBRARY_POLL_MS = 2000;
 
 /** The Video page: a new clip, and the clips made so far. */
-export function VideoHome({ status: initialStatus, clips: initialClips, draft }: Props) {
+export function VideoHome({ status: initialStatus, models: initialModels, clips: initialClips, draft }: Props) {
   const [status, setStatus] = useState(initialStatus);
+  const [models, setModels] = useState(initialModels);
   const [clips, setClips] = useState(initialClips);
 
   const refreshStatus = useCallback(async () => {
@@ -61,6 +63,26 @@ export function VideoHome({ status: initialStatus, clips: initialClips, draft }:
         )}
       </section>
 
+      <section aria-labelledby="video-models" className="flex flex-col gap-3">
+        <div>
+          <h2 id="video-models" className="text-base font-semibold">
+            Models
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            A switch applies to the next still or video. A clip in progress keeps the model it started with.
+          </p>
+        </div>
+        <ModelPicker
+          models={models}
+          seconds={status.clip.seconds}
+          onChanged={(next) => {
+            setModels(next);
+            // The prices on the page, and whether clips can be made at all, follow the models.
+            void refreshStatus();
+          }}
+        />
+      </section>
+
       <section aria-labelledby="video-library" className="flex flex-col gap-4">
         <h2 id="video-library" className="text-base font-semibold">
           Your clips
@@ -82,7 +104,7 @@ function Setup({ problems }: { problems: string[] }) {
         ))}
       </ul>
       <p className="text-muted-foreground">
-        The image and video models are set in .env (IMAGE_MODEL and VIDEO_MODEL). Restart the app after changing them.
+        Choose the models under Models below, or set IMAGE_MODEL and VIDEO_MODEL in .env and restart the app.
       </p>
     </div>
   );

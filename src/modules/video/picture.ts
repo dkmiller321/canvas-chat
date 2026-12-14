@@ -23,3 +23,14 @@ export function sniffPictureType(bytes: Uint8Array): PictureType | null {
   }
   return null;
 }
+
+/** The server accepts a picture up to this size. */
+export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+/** The browser shrinks a picture until no side is longer than this, in pixels. */
+export const PICTURE_MAX_SIDE = 1536;
+
+/** The size a picture is shrunk to: the same shape, no side longer than `maxSide`. A smaller one is left as it is. */
+export function fitWithin(width: number, height: number, maxSide: number): { width: number; height: number } {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}

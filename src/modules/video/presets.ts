@@ -6,6 +6,10 @@
 
 export const ASPECT_RATIOS = ["9:16", "16:9", "1:1"] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
+
+/** Why a model that lacks one of the three shapes cannot be used. */
+export const missingShapes = (model: string, missing: readonly string[]) =>
+  `${model} does not offer the aspect ratio${missing.length > 1 ? "s" : ""} ${missing.join(" and ")}.`;
 export const DEFAULT_ASPECT_RATIO: AspectRatio = "9:16";
 
 export const SHAPES: readonly { value: AspectRatio; slug: string; label: string }[] = [

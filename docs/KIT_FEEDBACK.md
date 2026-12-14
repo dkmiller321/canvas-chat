@@ -278,3 +278,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 75. **[contract] "Usable on mobile" has no scenario**, and the shell's sidebar does not fold on a narrow window. A new page inherits that and cannot fix it alone.
     - *Kit change:* either drop the sentence from the PRD or add one scenario at a phone-sized viewport to the first stage that builds the shell.
+
+### 2026-12-14 · v1.4 video (stage 22)
+
+76. **[contract] An upload scenario did not say what an empty file part means.** Node's form parser turns an unnamed empty part into an empty string, so the first reader refused a form with no picture chosen.
+    - *Kit change:* for every upload in the PRD, state the three cases in the scenario: no part, an empty part, and a part that is not the expected type.
+
+77. **[workflow] A full regression run takes six minutes, and source files must not change while it runs.** The time was used to read and plan the next stage.
+    - *Kit change:* say in CLAUDE.md that the wait is for reading and planning only, so nobody edits imported files under a running dev server.

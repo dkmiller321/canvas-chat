@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mediaName } from "./media";
 import { fixture } from "./mock/fixtures";
-import { pictureExtension, sniffPictureType } from "./picture";
+import { fitWithin, PICTURE_MAX_SIDE, pictureExtension, sniffPictureType } from "./picture";
 import { buildMotionPrompt } from "./presets";
 import { parseRange } from "./range";
 import { readRewrite, rewriteInstructions, rewritePrompt } from "./rewrite";
@@ -25,6 +25,23 @@ describe("sniffPictureType", () => {
     expect(sniffPictureType(fixture("still-a.png"))).toBe("image/png");
     expect(fixture("still-a.png").equals(fixture("still-b.png"))).toBe(false);
     expect(fixture("clip.mp4").subarray(4, 8).toString()).toBe("ftyp");
+  });
+});
+
+describe("fitWithin", () => {
+  it("shrinks a picture so its longest side is 1536 pixels, keeping its shape", () => {
+    expect(fitWithin(2000, 1000, PICTURE_MAX_SIDE)).toEqual({ width: 1536, height: 768 });
+    expect(fitWithin(1000, 3000, PICTURE_MAX_SIDE)).toEqual({ width: 512, height: 1536 });
+    expect(fitWithin(4032, 3024, PICTURE_MAX_SIDE)).toEqual({ width: 1536, height: 1152 });
+  });
+
+  it("leaves a picture that already fits as it is", () => {
+    expect(fitWithin(800, 600, PICTURE_MAX_SIDE)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(1536, 1536, PICTURE_MAX_SIDE)).toEqual({ width: 1536, height: 1536 });
+  });
+
+  it("never gives a side of zero pixels", () => {
+    expect(fitWithin(20000, 2, PICTURE_MAX_SIDE)).toEqual({ width: 1536, height: 1 });
   });
 });
 

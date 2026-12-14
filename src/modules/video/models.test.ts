@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createClip } from "./engine";
-import { modelInUse, videoStatus } from "./models";
+import { chooseModel, modelInUse, modelsInUse, videoModels, videoStatus } from "./models";
 import { testKit } from "./test-kit";
 import type { ModelEntry } from "./types";
 
@@ -116,5 +116,105 @@ describe("modelInUse", () => {
       ready: true,
       models: { image: "test/image-pro", video: "test/video-pro" },
     });
+  });
+});
+
+describe("videoModels", () => {
+  const catalog = {
+    image: [
+      image(),
+      image({ id: "test/image-pro", usd: 0.08 }),
+      image({ id: "test/image-square", problem: "1:1 only" }),
+    ],
+    video: [video(), video({ id: "test/video-pro", usd: 1 })],
+  };
+
+  it("gives each role its model in use, whether it was chosen, its price and the provider's list", async () => {
+    const kit = testKit({ catalog });
+    await kit.deps.choices.set("video", "test/video-pro");
+
+    const models = await videoModels(kit.deps);
+    expect(models.image).toEqual({ current: "test/image", saved: false, usd: 0.04, options: catalog.image });
+    expect(models.video).toEqual({ current: "test/video-pro", saved: true, usd: 1, options: catalog.video });
+  });
+
+  it("gives the models in use without the lists for the page's first render", async () => {
+    const { deps } = testKit({ catalog });
+    expect(await modelsInUse(deps)).toEqual({
+      image: { current: "test/image", saved: false, usd: 0.04 },
+      video: { current: "test/video", saved: false, usd: 0.5 },
+    });
+  });
+
+  it("has an empty list and no price for a role whose list cannot be loaded, and still names the model", async () => {
+    const { deps } = testKit({ catalog: { ...catalog, video: "unreadable" } });
+    const models = await videoModels(deps);
+    expect(models.video).toEqual({ current: "test/video", saved: false, usd: null, options: [] });
+    expect(models.image.options).toHaveLength(3);
+  });
+});
+
+describe("chooseModel", () => {
+  const catalog = {
+    image: [image(), image({ id: "test/image-square", problem: "test/image-square offers one aspect ratio only." })],
+    video: [video(), video({ id: "test/video-pro", usd: 1 })],
+  };
+
+  it("saves a model that can do the job, and answers with the models as they now are", async () => {
+    const kit = testKit({ catalog });
+    const outcome = await chooseModel(kit.deps, "video", "test/video-pro");
+
+    expect(outcome).toMatchObject({ ok: true, value: { video: { current: "test/video-pro", saved: true, usd: 1 } } });
+    expect(await kit.deps.choices.get("video")).toBe("test/video-pro");
+    expect(await kit.deps.choices.get("image")).toBeNull();
+  });
+
+  it("goes back to the default when the choice is cleared", async () => {
+    const kit = testKit({ catalog });
+    await chooseModel(kit.deps, "video", "test/video-pro");
+
+    expect(await chooseModel(kit.deps, "video", null)).toMatchObject({
+      ok: true,
+      value: { video: { current: "test/video", saved: false, usd: 0.5 } },
+    });
+  });
+
+  it("refuses a model that cannot do the job, with the reason, and changes nothing", async () => {
+    const kit = testKit({ catalog });
+    const outcome = await chooseModel(kit.deps, "image", "test/image-square");
+
+    expect(outcome).toEqual({
+      ok: false,
+      refusal: { status: 400, error: "test/image-square offers one aspect ratio only." },
+    });
+    expect(await kit.deps.choices.get("image")).toBeNull();
+  });
+
+  it("refuses a model the provider does not list", async () => {
+    const kit = testKit({ catalog });
+    const outcome = await chooseModel(kit.deps, "video", "test/missing");
+
+    expect(outcome).toMatchObject({ ok: false, refusal: { status: 400 } });
+    expect(outcome.ok ? "" : outcome.refusal.error).toContain("test/missing");
+    expect(await kit.deps.choices.get("video")).toBeNull();
+  });
+
+  it("refuses a model listed for the other role", async () => {
+    const kit = testKit({ catalog });
+    expect(await chooseModel(kit.deps, "image", "test/video-pro")).toMatchObject({
+      ok: false,
+      refusal: { status: 400 },
+    });
+  });
+
+  it("refuses a switch while the list cannot be loaded, and keeps the earlier choice", async () => {
+    const offline = testKit({ catalog: { ...catalog, video: "unreadable" } });
+    await offline.deps.choices.set("video", "test/video-pro");
+
+    const outcome = await chooseModel(offline.deps, "video", "test/video");
+    expect(outcome).toMatchObject({ ok: false, refusal: { status: 503 } });
+    expect(await offline.deps.choices.get("video")).toBe("test/video-pro");
+    // Going back to the default needs no list.
+    expect(await chooseModel(offline.deps, "video", null)).toMatchObject({ ok: true });
   });
 });

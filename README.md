@@ -71,6 +71,8 @@ mindmap
       Idea to still to clip
       Three shapes, four camera moves
       Approve before the costly step
+      A picture of your own subject
+      Model choice with list prices
       Clip library and MP4 download
       24-hour spending cap
 ```
@@ -100,6 +102,8 @@ mindmap
 | | A cost estimate before the run and a spending cap during it. Open any attempt to see what the model sent and which check it failed | ✅ |
 | **Video** | Turn one sentence into a short clip: the app writes the prompts, makes a still, and animates it only when you approve it | ✅ |
 | | Three shapes (vertical, wide, square) and four camera moves. Every clip is kept in a library, plays in the page and downloads as an MP4 | ✅ |
+| | Add a picture of your own subject, and the still is made from it. The picture is shrunk in the browser, which also removes camera details such as location | ✅ |
+| | Choose the image model and the video model on the page, each with its list price. A model that cannot do the job is listed with the reason | ✅ |
 | | The price is shown before each step, and a 24-hour spending cap stops a step that would pass it | ✅ |
 | **Planned** | User-defined custom quick actions | 🔜 |
 
@@ -210,6 +214,10 @@ Supported syntax for each language is listed in [`docs/DECISIONS.md`](docs/DECIS
 
 **One sentence in, a short clip out, and you approve the costly step.** Open **Video** in the sidebar, describe the clip, and pick a shape and a camera move. A text model turns the idea into two detailed prompts, and an image model makes a still from the first. Nothing else is spent until you press **Animate**: if the still is wrong, try another, which costs far less than a clip. An approved still becomes the first frame of the clip, which is made in the background, so you can close the page and find it in the library later.
 
+**Your own subject.** Add a picture (PNG, JPEG or WebP) and the image model uses it as a reference, so the clip shows your product or your pet and not a look-alike.
+
+**Your choice of models.** The page lists OpenRouter's image and video models with their list prices and lets you switch either one. A model that cannot do the job (no first-frame image, or not all three shapes) is shown with the reason and cannot be chosen. A clip in progress keeps the model it started with.
+
 Each button shows what it will cost, each clip lists what it has cost, and the page shows what you spent in the last 24 hours against the cap. A step that would pass the cap is refused.
 
 ---
@@ -236,7 +244,7 @@ DEFAULT_MODEL=<model-a>
 TASK_MODEL=<model-b>                 # cheaper model for titles and quick actions
 ```
 
-Video needs two more settings with real models, an image model and an image-to-video model from OpenRouter:
+Video needs an image model and an image-to-video model from OpenRouter. Choose them on the Video page, or set them here:
 
 ```sh
 IMAGE_MODEL=<image-model>            # makes the still

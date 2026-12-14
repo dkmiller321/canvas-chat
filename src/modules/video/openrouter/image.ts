@@ -1,5 +1,5 @@
 import { sniffPictureType } from "../picture";
-import { ASPECT_RATIOS, type AspectRatio } from "../presets";
+import { ASPECT_RATIOS, type AspectRatio, missingShapes } from "../presets";
 import type { ImageProvider, Picture, StillResult } from "../types";
 import { type OpenRouterConfig, OpenRouterError, openRouterJson, reportedCost, toDataUrl } from "./client";
 
@@ -63,7 +63,7 @@ export function checkImageModel(entry: ListedImageModel): { problem: string | nu
     problems.push(`${id} has no aspect ratio setting, so it cannot be asked for ${ASPECT_RATIOS.join(", ")}.`);
   } else {
     const missing = ASPECT_RATIOS.filter((ratio) => !ratios.includes(ratio));
-    if (missing.length > 0) problems.push(`${id} does not offer the aspect ratio ${missing.join(", ")}.`);
+    if (missing.length > 0) problems.push(missingShapes(id, missing));
   }
   const references = entry.supported_parameters?.input_references;
   if (!references || (references.max ?? 0) < 1) {

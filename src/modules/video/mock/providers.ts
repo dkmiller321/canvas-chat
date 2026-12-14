@@ -1,4 +1,5 @@
 import { sleep } from "@/lib/llm/mock";
+import { missingShapes } from "../presets";
 import type { Catalog, ImageProvider, ModelEntry, ModelRole, Providers, TextProvider, VideoProvider } from "../types";
 import { fixture, type FixtureName } from "./fixtures";
 
@@ -32,7 +33,7 @@ const MOCK_MODELS: Record<ModelRole, readonly ModelEntry[]> = {
       id: "mock/image-square",
       name: "Mock Image Square",
       usd: 0.04,
-      problem: "mock/image-square does not offer the aspect ratio 9:16, 16:9.",
+      problem: missingShapes("mock/image-square", ["9:16", "16:9"]),
     },
   ],
   video: [

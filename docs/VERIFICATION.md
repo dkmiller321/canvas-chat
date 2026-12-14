@@ -723,3 +723,35 @@ What surprised me:
 - **A clip page with a failed still said "Video: chosen when you animate"**, which can never happen for that clip. It now says "none". Small, and again only seen by reading the page.
 - **The shell's sidebar does not fold on a phone-sized window** (it has not since v1.0), so a 390-pixel window leaves the Video page about a third of the screen. The page itself stacks correctly below the `lg` width. Not changed here (DECISIONS #77).
 - **The mock's pictures are one flat colour in one shape**, so the README has no screenshot of this page yet. A real one costs a real clip.
+
+## Stage 22 — Video models and reference picture (2026-12-14)
+
+**Built.** The Video page shows the image model and the video model in use with their list prices. "Change" loads the provider's list (`GET /api/video/models`), lists unusable models with the reason and lets the owner pick one; "Use the default" goes back to the `.env` model. A switch applies to the next still or video; a clip in progress keeps its model. A picture of the subject can be added to a clip: it is shrunk in the browser (longest side 1536 px, JPEG), sent as a multipart upload, checked on the server by its bytes (PNG, JPEG or WebP, 5 MB at most) and used for every still of that clip.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 481 passed in 43 files |
+| `pnpm test:e2e --grep "@stage22"` | 3 passed (45.4 s), first run |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off\|@stage23"` (stages 0 to 22, fresh dev server, throwaway Postgres) | 84 passed (5.6 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68) | 1 passed (20.1 s) |
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-83 model lists and prices | pass | Two `video-model` rows (`mock/image` $0.04, `mock/video` $0.50). The video list has three options; `mock/video-text` is disabled and shows "takes no first-frame image". |
+| E2E-84 switching models | pass | Chose `mock/video-pro`: the row shows $1.00 and "Use the default", and survives a reload. Unknown and unsuitable models are refused with 400 and nothing changes. A clip animated on the new model costs $1.00; a slow clip started before a switch back finishes on the model it started with. `mock/image-pro` makes an $0.08 still. A refused switch shows its reason under the list and leaves the list open. |
+| E2E-85 reference picture | pass | A 2000×1000 PNG previews at 1536×768. The clip has `hasPicture`, the prompt `MOCK IMAGE PROMPT WITH PICTURE: …`, a stored JPEG, and a still that differs from the same idea without a picture; the regenerated still differs again. Deleting the clip removes the picture file. A text file named `.png` shows `clip-picture-error` in the form and is refused with 400 by the API, as is a 6 MB file; no clip is created. |
+
+**Not run.** SMOKE-6 (one real clip) spends real money and needs the owner's say-so (`RUN_SMOKE=1 RUN_VIDEO_SMOKE=1`).
+
+**Defects found and fixed.**
+
+- An empty file part was refused as "not a file": Node reads an unnamed empty part as an empty string. It now counts as no picture (unit test first).
+- The reason for a model that lacks shapes read "does not offer the aspect ratio 9:16, 16:9". It now reads "the aspect ratios 9:16 and 16:9", from one function used by the real checks and the mock.
+
+**Surprises.** None in the specs: all three passed on the first run. The lists are loaded only when "Change" is opened, so the page itself never waits on the provider.

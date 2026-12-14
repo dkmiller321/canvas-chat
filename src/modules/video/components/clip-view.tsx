@@ -89,6 +89,7 @@ export function ClipView({ clip: initialClip, status: initialStatus }: Props) {
         <p className="text-sm text-muted-foreground">
           {shapeLabel(clip.aspectRatio)} {clip.aspectRatio}, {moveLabel(clip.preset).toLowerCase()}, {clip.seconds}{" "}
           seconds at {clip.resolution}
+          {clip.hasPicture ? ", from your picture" : null}
         </p>
       </header>
 

@@ -23,6 +23,15 @@ export const clipRequest = z.object(
   { error: "Send the idea as a JSON object." },
 );
 
+/** The body of POST /api/video/models. A null model sets the role back to its default (V16). */
+export const modelRequest = z.object(
+  {
+    role: z.enum(["image", "video"], { error: "The role must be image or video." }),
+    model: z.string({ error: "The model must be a model id, or null for the default." }).trim().min(1).nullable(),
+  },
+  { error: "Send the role and the model as a JSON object." },
+);
+
 export const clipId = z.string().uuid();
 
 /** The answer to a request the engine refused: `{ error }`, with a `code` when the contract names one. */

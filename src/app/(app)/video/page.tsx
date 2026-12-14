@@ -1,6 +1,6 @@
 import { videoApp } from "@/modules/video/app";
 import { VideoHome } from "@/modules/video/components/video-home";
-import { videoStatus } from "@/modules/video/models";
+import { modelsInUse, videoStatus } from "@/modules/video/models";
 import { DEFAULT_ASPECT_RATIO, DEFAULT_PRESET } from "@/modules/video/presets";
 import { clipId, clipSummary } from "@/modules/video/view";
 
@@ -12,13 +12,14 @@ export default async function VideoPage({ searchParams }: Props) {
   const app = videoApp();
   // "Start again" opens this page with the clip to refill the form from.
   const from = clipId.safeParse((await searchParams).from);
-  const [status, clips, source] = await Promise.all([
+  const [status, models, clips, source] = await Promise.all([
     videoStatus(app),
+    modelsInUse(app),
     app.store.listClips(),
     from.success ? app.store.getClip(from.data) : null,
   ]);
   const draft = source
-    ? { idea: source.idea, aspectRatio: source.aspectRatio, preset: source.preset }
+    ? { idea: source.idea, aspectRatio: source.aspectRatio, preset: source.preset, hadPicture: source.hasPicture }
     : { idea: "", aspectRatio: DEFAULT_ASPECT_RATIO, preset: DEFAULT_PRESET };
 
   return (
@@ -31,7 +32,13 @@ export default async function VideoPage({ searchParams }: Props) {
             you are paying for before the costly step.
           </p>
         </header>
-        <VideoHome key={source?.id ?? "new"} status={status} clips={clips.map(clipSummary)} draft={draft} />
+        <VideoHome
+          key={source?.id ?? "new"}
+          status={status}
+          models={models}
+          clips={clips.map(clipSummary)}
+          draft={draft}
+        />
       </div>
     </div>
   );

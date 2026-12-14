@@ -1,16 +1,27 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fitsUnderCap, formatUsd } from "../cost";
 import type { VideoStatus } from "../models";
 import { IDEA_MAX, IDEA_MIN, PRESETS, SHAPES, type AspectRatio, type Preset } from "../presets";
 import { errorOf, postJson } from "./api";
+import { NOT_A_PICTURE, shrinkPicture } from "./shrink";
 import { CapMessage } from "./spend";
 
-export type ClipDraft = { idea: string; aspectRatio: AspectRatio; preset: Preset };
+export type ClipDraft = {
+  idea: string;
+  aspectRatio: AspectRatio;
+  preset: Preset;
+  /** True when the clip this draft comes from had a picture, which cannot be carried over. */
+  hadPicture?: boolean;
+};
+
+/** The picture as it will be sent, and a URL the page can show it from. */
+type ChosenPicture = { blob: Blob; url: string };
 
 type Props = {
   status: VideoStatus;
@@ -37,6 +48,47 @@ export function ClipForm({ status, initial, onStale }: Props) {
   const [ideaError, setIdeaError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [picture, setPicture] = useState<ChosenPicture | null>(null);
+  const [pictureError, setPictureError] = useState<string | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  // Only the file chosen last is shown, however long an earlier one takes to shrink.
+  const newestChoice = useRef(0);
+
+  // The preview's URL holds the picture in memory until it is let go.
+  useEffect(() => {
+    if (!picture) return;
+    return () => URL.revokeObjectURL(picture.url);
+  }, [picture]);
+
+  async function choosePicture(file: File | undefined) {
+    const choice = ++newestChoice.current;
+    setPicture(null);
+    setPictureError(null);
+    if (!file) return;
+    const blob = await shrinkPicture(file);
+    if (choice !== newestChoice.current) return;
+    if (blob) return setPicture({ blob, url: URL.createObjectURL(blob) });
+    setPictureError(NOT_A_PICTURE);
+    if (pictureInput.current) pictureInput.current.value = "";
+  }
+
+  function removePicture() {
+    newestChoice.current += 1;
+    setPicture(null);
+    setPictureError(null);
+    if (pictureInput.current) pictureInput.current.value = "";
+  }
+
+  /** JSON without a picture, a form with one. The server reads the same fields from both. */
+  function send() {
+    if (!picture) return postJson("/api/video/clips", { idea, aspectRatio, preset });
+    const form = new FormData();
+    form.set("idea", idea);
+    form.set("aspectRatio", aspectRatio);
+    form.set("preset", preset);
+    form.set("picture", picture.blob, "picture.jpg");
+    return fetch("/api/video/clips", { method: "POST", body: form });
+  }
 
   const stillUsd = status.estimates.still;
   const overCap = !fitsUnderCap(status.spend.last24h, stillUsd, status.spend.cap);
@@ -47,17 +99,15 @@ export function ClipForm({ status, initial, onStale }: Props) {
     setSubmitError(null);
     if (length < IDEA_MIN || length > IDEA_MAX) return setIdeaError(IDEA_RULE);
     setSubmitting(true);
-    const res = await postJson("/api/video/clips", { idea, aspectRatio, preset });
+    const res = await send();
     if (res.ok) {
       const { id } = (await res.json()) as { id: string };
       return router.push(`/video/${id}`);
     }
     setSubmitting(false);
-    const message = await errorOf(res, "The clip could not be started.");
-    if (res.status === 400) return setIdeaError(message);
-    // The cap was reached, or a model stopped being usable, since the page loaded.
-    setSubmitError(message);
-    onStale();
+    // The idea passed the same rules here, so a refusal is about something else: the picture, the cap or a model.
+    setSubmitError(await errorOf(res, "The clip could not be started."));
+    if (res.status !== 400) onStale();
   }
 
   return (
@@ -93,6 +143,52 @@ export function ClipForm({ status, initial, onStale }: Props) {
           <span className={cn("shrink-0 tabular-nums text-muted-foreground", length > IDEA_MAX && "text-destructive")}>
             {length} / {IDEA_MAX}
           </span>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="clip-picture" className="text-sm font-medium">
+          A picture of your subject <span className="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          {picture ? (
+            <>
+              {/* A plain <img>: the picture is a file in the browser's memory, shown as it will be sent. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                data-testid="clip-picture-preview"
+                src={picture.url}
+                alt="The picture that will be sent"
+                className="h-20 w-auto max-w-40 rounded-md border bg-muted object-contain"
+              />
+              <Button type="button" variant="ghost" size="sm" data-testid="clip-picture-remove" onClick={removePicture}>
+                <X /> Remove
+              </Button>
+            </>
+          ) : null}
+          <input
+            ref={pictureInput}
+            id="clip-picture"
+            data-testid="clip-picture-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-describedby="clip-picture-help"
+            onChange={(e) => void choosePicture(e.target.files?.[0])}
+            className="max-w-full text-sm text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-accent"
+          />
+        </div>
+        <div id="clip-picture-help" className="text-xs">
+          {pictureError ? (
+            <p data-testid="clip-picture-error" role="alert" className="text-sm text-destructive">
+              {pictureError}
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              {initial.hadPicture && !picture ? "The earlier clip's picture is not carried over; add it again. " : null}
+              The still is made from it, so the clip shows your subject. It is shrunk in your browser before it is sent,
+              which also removes camera details such as location.
+            </p>
+          )}
         </div>
       </div>
 

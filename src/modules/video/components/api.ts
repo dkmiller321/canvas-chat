@@ -1,4 +1,4 @@
-import type { VideoStatus } from "../models";
+import type { VideoModels, VideoStatus } from "../models";
 import type { ClipDetail, ClipSummary } from "../view";
 
 /** Small fetch helpers for the Video page. */
@@ -25,3 +25,4 @@ export async function errorOf(res: Response, fallback: string): Promise<string> 
 export const loadStatus = () => getJson<VideoStatus>("/api/video/status");
 export const loadClips = () => getJson<ClipSummary[]>("/api/video/clips");
 export const loadClip = (id: string) => getJson<ClipDetail>(`/api/video/clips/${id}`);
+export const loadModels = () => getJson<VideoModels>("/api/video/models");
