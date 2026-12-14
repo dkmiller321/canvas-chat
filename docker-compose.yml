@@ -24,11 +24,16 @@ services:
       # published port below keeps it reachable from localhost only.
       HOSTNAME: 0.0.0.0
       PORT: 3000
+      # Stills and clips live in the media volume below.
+      MEDIA_DIR: /app/data/media
     ports:
       - "${HOST:-127.0.0.1}:${PORT:-3000}:3000"
+    volumes:
+      - media:/app/data/media
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   pgdata:
+  media:

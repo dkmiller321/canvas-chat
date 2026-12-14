@@ -11,11 +11,13 @@ export type Module = {
   /** Shown in the sidebar and listed by GET /api/modules. */
   name: string;
   /**
-   * Set on a page module: one with its own sidebar entry, which can be switched off.
-   * `href` is the page the entry opens. `routes` are the URL prefixes of the module's
-   * pages and API; only the route files under them may import the module's folder.
+   * Set on a page module: the URL prefixes of its pages and API. Only the route files
+   * under them may import the module's folder (MOD4), and the module can be switched
+   * off (MOD6).
    */
-  page?: { href: string; icon: LucideIcon; routes: string[] };
+  routes?: string[];
+  /** The module's sidebar entry: the page it opens, and its icon. */
+  page?: { href: string; icon: LucideIcon };
   /** What the module adds to chat: the model's tools, and the artifact kinds it owns. */
   chat?: { tools: (store: ArtifactStore, conversationId: string) => ToolSet; artifactKinds: ArtifactKind[] };
   /** Runs once when the server starts, after the migrations. */

@@ -14,6 +14,9 @@ const csv = z
       .filter(Boolean),
   );
 
+/** An unset variable and an empty one (`NAME=`) both mean the default. */
+const orDefault = <T extends z.ZodType>(type: T) => z.preprocess((v) => (v === "" ? undefined : v), type);
+
 const schema = z
   .object({
     DATABASE_URL: z.string().url(),
@@ -26,6 +29,12 @@ const schema = z
       .optional()
       .transform((v) => v === "1"),
     DISABLED_MODULES: csv,
+    IMAGE_MODEL: z.string().optional().default(""),
+    VIDEO_MODEL: z.string().optional().default(""),
+    CLIP_SECONDS: orDefault(z.coerce.number().int().positive().default(5)),
+    CLIP_RESOLUTION: orDefault(z.string().default("720p")),
+    VIDEO_DAILY_CAP_USD: orDefault(z.coerce.number().nonnegative().default(5)),
+    MEDIA_DIR: orDefault(z.string().default("./data/media")),
     HOST: z.string().default("127.0.0.1"),
     PORT: z.coerce.number().int().positive().default(3000),
   })
@@ -42,6 +51,13 @@ const schema = z
       taskModel,
       /** Module ids. An id that this version has no module for is ignored. */
       disabledModules: e.DISABLED_MODULES,
+      /** The Video module (PRD Addendum D). Empty model ids mean "not set". */
+      imageModel: e.IMAGE_MODEL.trim(),
+      videoModel: e.VIDEO_MODEL.trim(),
+      clipSeconds: e.CLIP_SECONDS,
+      clipResolution: e.CLIP_RESOLUTION.trim(),
+      videoDailyCapUsd: e.VIDEO_DAILY_CAP_USD,
+      mediaDir: e.MEDIA_DIR,
       host: e.HOST,
       port: e.PORT,
     };

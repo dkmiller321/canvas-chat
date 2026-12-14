@@ -79,7 +79,7 @@ function importsOf(file: string): string[] {
 }
 
 const tree: SourceFile[] = walk("src").map((file) => ({ path: file, imports: importsOf(file) }));
-const pageModules: PageModule[] = modules.flatMap((m) => (m.page ? [{ id: m.id, routes: m.page.routes }] : []));
+const pageModules: PageModule[] = modules.flatMap((m) => (m.routes ? [{ id: m.id, routes: m.routes }] : []));
 const load = (file: string) =>
   import(/* @vite-ignore */ pathToFileURL(path.join(ROOT, file)).href) as Promise<Record<string, unknown>>;
 

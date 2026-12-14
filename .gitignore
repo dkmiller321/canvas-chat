@@ -9,5 +9,6 @@ playwright-report/
 next-env.d.ts
 screenshots/
 .e2e-media/
+data/
 .env.*
 !.env.example

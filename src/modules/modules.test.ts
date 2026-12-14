@@ -16,10 +16,10 @@ beforeEach(() => {
 
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 const noInput = z.object({});
+/** What a page module declares: its URL prefixes and its sidebar entry. */
 const page = (href: string) => ({
-  href,
-  icon: (() => null) as unknown as NonNullable<Module["page"]>["icon"],
   routes: [href],
+  page: { href, icon: (() => null) as unknown as NonNullable<Module["page"]>["icon"] },
 });
 
 /** Three modules that record what the shell runs: one built in, two with a page. */
@@ -39,11 +39,11 @@ function fakes() {
     {
       id: "one",
       name: "One",
-      page: page("/one"),
+      ...page("/one"),
       ...hooks("one"),
       chat: { tools: () => ({ extra: tool({ inputSchema: noInput }) }), artifactKinds: [] },
     },
-    { id: "two", name: "Two", page: page("/two"), ...hooks("two") },
+    { id: "two", name: "Two", ...page("/two"), ...hooks("two") },
   ];
   return { list, ran };
 }
@@ -69,13 +69,23 @@ describe("the module list (MOD1, MOD2)", () => {
     ]);
   });
 
-  it("lets a module be switched off exactly when it has a page", () => {
+  it("lets a module be switched off exactly when it has routes of its own", () => {
     for (const m of modules) {
-      expect(ALWAYS_ON_MODULES.includes(m.id), m.id).toBe(m.page === undefined);
+      expect(ALWAYS_ON_MODULES.includes(m.id), m.id).toBe(m.routes === undefined);
+      // A sidebar entry opens one of the module's own pages.
+      if (m.page) expect(m.routes, m.id).toContain(m.page.href);
     }
     expect(describeModules().map((m) => [m.id, m.page, m.switchable])).toEqual(
-      modules.map((m) => [m.id, m.page?.href ?? null, m.page !== undefined]),
+      modules.map((m) => [m.id, m.page?.href ?? null, m.routes !== undefined]),
     );
+  });
+
+  it("can switch off a module that has routes and no sidebar entry", () => {
+    const apiOnly: Module = { id: "api-only", name: "API only", routes: ["/api/only"] };
+    expect(describeModules([apiOnly])).toMatchObject([{ page: null, switchable: true, enabled: true }]);
+    settings.disabledModules = ["api-only"];
+    expect(describeModules([apiOnly])).toMatchObject([{ page: null, switchable: true, enabled: false }]);
+    expect(enabledModules([apiOnly])).toEqual([]);
   });
 });
 

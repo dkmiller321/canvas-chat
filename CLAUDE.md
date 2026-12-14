@@ -53,7 +53,7 @@ A new feature area is a module (PRD Addendum D). `src/modules/index.ts` is the o
 To add a module with its own page:
 
 1. Put its code in `src/modules/<id>/`: server logic, components, and its tables in `schema.ts` (drizzle-kit reads every `src/modules/*/schema.ts`; run `pnpm db:generate` for the migration).
-2. Add `gate.ts` (`moduleGate("<id>")`) and `module.ts`, which declares the id and name, the sidebar entry with the URL prefixes of its routes, its startup work, its test reset, and any tools and artifact kinds it adds to chat. Load heavy code inside the hooks with `import()`.
+2. Add `gate.ts` (`moduleGate("<id>")`) and `module.ts`, which declares the id and name, the URL prefixes of its routes (`routes`), its sidebar entry (`page`), its startup work, its test reset, and any tools and artifact kinds it adds to chat. Load heavy code inside the hooks with `import()`.
 3. Add the declaration to the list in `src/modules/index.ts`.
 4. Put its route files under `src/app/`, inside the declared URL prefixes. They only wire the module up. Wrap every route handler in `gate.route(...)` and call `gate.check()` in a `layout.tsx` above its pages, so `DISABLED_MODULES` can switch it off.
 

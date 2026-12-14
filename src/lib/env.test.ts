@@ -54,4 +54,55 @@ describe("parseEnv", () => {
       new RegExp(`DISABLED_MODULES names ${id}, which cannot be switched off`),
     );
   });
+
+  it("gives the video settings their defaults, also when a variable is set to nothing", () => {
+    const defaults = {
+      imageModel: "",
+      videoModel: "",
+      clipSeconds: 5,
+      clipResolution: "720p",
+      videoDailyCapUsd: 5,
+      mediaDir: "./data/media",
+    };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1" })).toMatchObject(defaults);
+    const empty = {
+      IMAGE_MODEL: "",
+      VIDEO_MODEL: "",
+      CLIP_SECONDS: "",
+      CLIP_RESOLUTION: "",
+      VIDEO_DAILY_CAP_USD: "",
+      MEDIA_DIR: "",
+    };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", ...empty })).toMatchObject(defaults);
+  });
+
+  it("reads the video settings", () => {
+    const e = parseEnv({
+      DATABASE_URL: DB,
+      MOCK_LLM: "1",
+      IMAGE_MODEL: " some/image ",
+      VIDEO_MODEL: "some/video",
+      CLIP_SECONDS: "8",
+      CLIP_RESOLUTION: "1080p",
+      VIDEO_DAILY_CAP_USD: "2.5",
+      MEDIA_DIR: "/media",
+    });
+    expect(e).toMatchObject({
+      imageModel: "some/image",
+      videoModel: "some/video",
+      clipSeconds: 8,
+      clipResolution: "1080p",
+      videoDailyCapUsd: 2.5,
+      mediaDir: "/media",
+    });
+  });
+
+  it.each([
+    ["CLIP_SECONDS", "0"],
+    ["CLIP_SECONDS", "2.5"],
+    ["VIDEO_DAILY_CAP_USD", "-1"],
+    ["VIDEO_DAILY_CAP_USD", "lots"],
+  ])("refuses %s=%s", (name, value) => {
+    expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", [name]: value })).toThrow(/Invalid environment/);
+  });
 });

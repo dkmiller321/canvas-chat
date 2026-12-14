@@ -247,3 +247,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 66. **[tooling] The harness refused one long shell command built from many heredocs**, because it could not be sure how the shell would read it. Nothing ran. Writing each file with the file tools worked.
     - *Kit change:* in KICKOFF.md's working notes: "create and edit files with the file tools; keep shell commands short and single-purpose".
+
+### 2026-12-14 · v1.4 video (stage 20)
+
+67. **[contract] A stage that ships an API with no page collided with an earlier scenario.** E2E-67 opens every module's sidebar link and expects 200, and stage 20 lists Video before its page exists. The module type had tied "can be switched off" to "has a sidebar entry". I split the two (`routes` and `page`), which the API contract already did.
+    - *Kit change:* when a milestone delivers part of a feature, the contract should say how the feature shows up in every list during that stage (sidebar, module list, settings).
+
+68. **[process] Reading the provider's current guides before porting the adapters found two changes since ClipGen.** A video job can now end as `cancelled` or `expired`, and per-second prices come under several key names. Both would have shown up only on a real run.
+    - *Kit change:* for a port, the PRD's risk table should name the external documents to read again, and the stage's checklist should record the date they were read.
+
+69. **[process] Writing the engine against three small interfaces paid for itself at once.** Storage, files and providers come in as arguments, so 25 engine tests run in a tenth of a second with no database, and all eight E2E scenarios of the stage passed on their first run.
+    - *Kit change:* add to Conventions: "background work takes its storage and its providers as arguments, so its rules are unit-tested without a database or a network".
+
+70. **[contract] "400 with `{ error }`" did not say what the error should read like.** A unit test of the request schema found that an unparseable body answered with the validator's own words ("Invalid input: expected object, received null"). It now answers with a sentence.
+    - *Kit change:* in E2E_TESTS.md's API rules: "every `error` is one sentence a person can act on", and list a body that is not JSON among the refused bodies.
+
+71. **[process] The unit-test list in the contract (§7.6) was the most useful page of the stage.** Each line named a rule that no browser test could reach (the 60-second still, one job for two requests, the cost of a call), so none of them was left to chance.
+    - *Kit change:* keep that section in every kit, and write it before the E2E scenarios, not after.

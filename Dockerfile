@@ -26,6 +26,8 @@ COPY --from=build /app/src/db/migrations ./src/db/migrations
 # Output tracing misses files Playwright loads at runtime (browsers.json and others).
 COPY --from=build /app/node_modules/.pnpm/playwright-core@1.63.0 ./node_modules/.pnpm/playwright-core@1.63.0
 COPY --from=build /app/node_modules/.pnpm/playwright@1.63.0 ./node_modules/.pnpm/playwright@1.63.0
+# Stills and clips (MEDIA_DIR). Owned by node, so a volume mounted here is writable.
+RUN mkdir -p /app/data/media && chown -R node:node /app/data
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

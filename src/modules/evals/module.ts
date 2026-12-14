@@ -10,7 +10,8 @@ import { evals } from "./gate";
 export const evalsModule: Module = {
   id: evals.id,
   name: "Evals",
-  page: { href: "/evals", icon: FlaskConical, routes: ["/evals", "/api/evals"] },
+  routes: ["/evals", "/api/evals"],
+  page: { href: "/evals", icon: FlaskConical },
   // An eval run lives in the server process, so one still marked as running was cut off.
   startup: async () => {
     const [{ db }, { interruptRunning }] = await Promise.all([import("@/db/client"), import("./runs")]);

@@ -5,3 +5,5 @@ node_modules
 .playwright-mcp
 test-results
 playwright-report
+data
+.e2e-media

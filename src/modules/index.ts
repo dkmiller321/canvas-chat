@@ -3,6 +3,7 @@ import { dbArtifacts, type ArtifactStore } from "@/lib/artifacts";
 import { chatModule } from "./chat/module";
 import { evalsModule } from "./evals/module";
 import { moduleEnabled } from "./switch";
+import { videoModule } from "./video/module";
 import type { Module } from "./types";
 
 /**
@@ -10,10 +11,10 @@ import type { Module } from "./types";
  * built from this list: the sidebar, the startup sequence, the test reset and the
  * tools of a chat turn. To add a module, add its declaration here.
  */
-export const modules: Module[] = [chatModule, evalsModule];
+export const modules: Module[] = [chatModule, evalsModule, videoModule];
 
 /** Only a page module can be switched off (MOD6), so the others never read the switch. */
-const isOn = (m: Module) => m.page === undefined || moduleEnabled(m.id);
+const isOn = (m: Module) => m.routes === undefined || moduleEnabled(m.id);
 
 /** The modules that DISABLED_MODULES does not switch off. */
 export const enabledModules = (all: Module[] = modules) => all.filter(isOn);
@@ -44,7 +45,7 @@ export function describeModules(all: Module[] = modules) {
     id: m.id,
     name: m.name,
     page: m.page?.href ?? null,
-    switchable: m.page !== undefined,
+    switchable: m.routes !== undefined,
     enabled: isOn(m),
     // The tools are only named here, never run, so no conversation is needed.
     tools: Object.keys(m.chat?.tools(dbArtifacts, "") ?? {}),
