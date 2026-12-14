@@ -475,3 +475,17 @@ Owner's question: is this diagram bad because of the model or the app? **The app
 - `pnpm test`: 146/146. New fixture: the model's exact flowchart, checked against every geometric invariant (no overlaps, frames hold exactly their members, no arrow through a shape, and no label overlapping a shape, another label or a frame border), plus height under 3,600 px.
 - Checked in the running app by redrawing the owner's diagram from its source. That added versions 6 and 7; versions 1–5, including the owner's style changes, remain in the history.
 - The mock E2E suite was **not** re-run: it resets the database, which would delete the owner's chats. Run it after exporting anything worth keeping.
+
+## Fix: a shape drawn just after a diagram opens was lost (2026-12-13)
+
+Found by re-running the mock suite on a throwaway database: E2E-22 failed, and on rerun E2E-19 and E2E-22 failed 5 of 10 times. A diagnostic spec showed the rectangle was missing from the live canvas, not only from the saved version.
+
+Cause: the font re-measure added on Sep 25 (`diagram-editor.tsx`) replaced the whole scene as soon as Excalifont arrived. If the user was mid-drag at that moment, the shape being drawn was dropped. The suite had not been re-run locally after that commit, and CI did not hit the timing.
+
+Fix: the re-measure waits until no gesture is under way (`isMidGesture` in `src/lib/diagram-view.ts`).
+
+- `pnpm typecheck && pnpm test`: pass, 149/149 (3 new tests for `isMidGesture`).
+- `pnpm test:e2e --grep "E2E-22|E2E-19" --repeat-each 10`: 20/20 pass (5/10 before the fix).
+- `pnpm test:e2e` (dev server, mock model, throwaway Postgres on port 5439): **52 passed / 0 failed**.
+
+How the suite is run from now on: against a throwaway Postgres (`docker run … -p 127.0.0.1:5439:5432 postgres:16-alpine`) with `DATABASE_URL` and the mock model ids set in the environment, so the reset route never touches the owner's chats.

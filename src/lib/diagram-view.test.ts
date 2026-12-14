@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOOLBAR_INSETS, fitView, sceneBounds } from "./diagram-view";
+import { TOOLBAR_INSETS, fitView, isMidGesture, sceneBounds } from "./diagram-view";
 
 const onScreen = (x: number, y: number, v: ReturnType<typeof fitView>) => ({
   x: (x + v.scrollX) * v.zoom,
@@ -55,5 +55,35 @@ describe("sceneBounds with arrows (review of a real diagram, 2026-09-25)", () =>
     };
     const shape = { x: 0, y: 0, width: 100, height: 60 };
     expect(sceneBounds([shape, arrow])).toEqual({ x0: -22, y0: 0, x1: 512, y1: 4358 });
+  });
+});
+
+describe("isMidGesture", () => {
+  const idle = {
+    newElement: null,
+    multiElement: null,
+    editingTextElement: null,
+    resizingElement: null,
+    selectionElement: null,
+    selectedElementsAreBeingDragged: false,
+    isResizing: false,
+    isRotating: false,
+  };
+
+  it("is false when nothing is being drawn, moved or typed", () => {
+    expect(isMidGesture(idle)).toBe(false);
+  });
+
+  it("is true while a shape is being drawn (the case that lost the rectangle in E2E-19/22)", () => {
+    expect(isMidGesture({ ...idle, newElement: { id: "r1" } })).toBe(true);
+  });
+
+  it("is true while dragging, resizing, rotating, rubber-band selecting or typing", () => {
+    expect(isMidGesture({ ...idle, selectedElementsAreBeingDragged: true })).toBe(true);
+    expect(isMidGesture({ ...idle, isResizing: true })).toBe(true);
+    expect(isMidGesture({ ...idle, isRotating: true })).toBe(true);
+    expect(isMidGesture({ ...idle, selectionElement: { id: "s" } })).toBe(true);
+    expect(isMidGesture({ ...idle, editingTextElement: { id: "t" } })).toBe(true);
+    expect(isMidGesture({ ...idle, multiElement: { id: "a" } })).toBe(true);
   });
 });

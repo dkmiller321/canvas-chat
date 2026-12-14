@@ -16,7 +16,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import { Button } from "@/components/ui/button";
 import { tidyLayout } from "@/lib/diagram-layout";
 import { applyPreset, type Preset } from "@/lib/diagram-style";
-import { fitView, sceneBounds } from "@/lib/diagram-view";
+import { fitView, isMidGesture, sceneBounds } from "@/lib/diagram-view";
 
 type Elements = Parameters<typeof hashElementsVersion>[0];
 type SceneLike = {
@@ -206,18 +206,24 @@ export function DiagramEditor({ handleRef, content, contentKey, editable, onUser
       // Text was measured when the scene loaded, possibly before Excalifont had: labels drawn in the
       // real font then overflowed and were cut off. Re-measure once the font is in, without it
       // counting as a user edit.
+      const remeasure = () => {
+        if (cancelled) return;
+        // The font can arrive while the user is already drawing: wait for the gesture to end.
+        if (isMidGesture(api.getAppState())) {
+          frame = requestAnimationFrame(remeasure);
+          return;
+        }
+        const fixed = restoreElements(api.getSceneElements() as Parameters<typeof restoreElements>[0], null, {
+          refreshDimensions: true,
+          repairBindings: true,
+        });
+        savedHash.current = hashElementsVersion(fixed as Elements);
+        api.updateScene({ elements: fixed, captureUpdate: CaptureUpdateAction.NEVER });
+        showAll(api);
+      };
       void Promise.all([document.fonts.load("20px Excalifont"), document.fonts.load("16px Excalifont")])
         .catch(() => [])
-        .then(() => {
-          if (cancelled) return;
-          const fixed = restoreElements(api.getSceneElements() as Parameters<typeof restoreElements>[0], null, {
-            refreshDimensions: true,
-            repairBindings: true,
-          });
-          savedHash.current = hashElementsVersion(fixed as Elements);
-          api.updateScene({ elements: fixed, captureUpdate: CaptureUpdateAction.NEVER });
-          showAll(api);
-        });
+        .then(remeasure);
     };
     let cancelled = false;
     frame = requestAnimationFrame(check);

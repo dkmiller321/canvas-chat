@@ -28,6 +28,36 @@ export function fitView(bounds: Bounds, viewport: { width: number; height: numbe
   };
 }
 
+/** The parts of Excalidraw's state that are set while a gesture is under way. */
+export type GestureState = {
+  newElement: unknown;
+  multiElement: unknown;
+  editingTextElement: unknown;
+  resizingElement: unknown;
+  selectionElement: unknown;
+  selectedElementsAreBeingDragged: boolean;
+  isResizing: boolean;
+  isRotating: boolean;
+};
+
+/**
+ * True while the user is drawing, dragging, resizing or typing. Replacing the scene
+ * at that moment drops the shape being drawn: E2E-19 and E2E-22 failed half the time
+ * because the font re-measure on load did exactly that.
+ */
+export function isMidGesture(s: GestureState): boolean {
+  return Boolean(
+    s.newElement ||
+    s.multiElement ||
+    s.editingTextElement ||
+    s.resizingElement ||
+    s.selectionElement ||
+    s.selectedElementsAreBeingDragged ||
+    s.isResizing ||
+    s.isRotating,
+  );
+}
+
 type Positioned = { x: number; y: number; width: number; height: number; points?: unknown };
 
 /** Where an element really is. An arrow's points are relative to (x, y) and can go up or left of it. */
