@@ -89,3 +89,14 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 67. **The mock's stills and clip are ClipGen's fixtures, kept as base64 in a source file** (about 25 KB). They are then part of the build, and the Docker image needs no extra copy step.
 68. **Stills and clips are served with `cache-control: no-store`.** A deleted clip's URLs must answer 404 at once, and the files are local and small.
 69. **`POST /api/video/clips` takes JSON only in this stage.** The multipart form with a picture arrives with the rest of the reference picture in stage 22. The engine and the file naming already carry a picture through.
+
+## 2026-12-14 — v1.4 video (stage 21)
+
+70. **The Video page is two routes: `/video` (the form and the library) and `/video/<id>` (one clip).** Each is rendered on the server from the same functions the API uses, then kept current in the browser by reading the API again: every 700 ms on a clip's page while a step runs, every 2 seconds on the library while any clip is pending, and not at all otherwise. Nothing is pushed from the server; a clip changes state a handful of times in its life.
+71. **"Start again" carries only the clip's id** (`/video?from=<id>`). The server reads the idea, the shape and the camera move from the clip and fills the form, so no text the user wrote is put in a URL. An id that is unknown or deleted gives the empty form.
+72. **The page works out "would this pass the cap" with the same function as the server** (`fitsUnderCap`), from the spend and the estimates of `/api/video/status`. The page uses it to disable a button and say why; the server still refuses the request with 429 if the page is out of date.
+73. **Delete asks with the browser's own confirm dialog.** It is one irreversible action on one clip, and E2E-82 accepts a dialog. A clip with a step running cannot be deleted, so the button is disabled with the reason as its title.
+74. **A clip is shown in a frame of the shape that was asked for, and the picture is fitted inside it whole.** The frame is as wide as the column or 70% of the window's height allow, whichever is smaller. If a model returns another shape than the one asked for, nothing is cropped on the clip's page. The library crops to the frame, because it is an overview.
+75. **The details of a clip sit beside its picture, not under it**, from the `lg` width up: the next step and its price are then on screen together with the still for all three shapes. Below that width they stack.
+76. **Radio buttons for shape and camera move are native inputs.** They get the arrow keys, the group label and the checked state from the browser, which is what E2E-77 checks.
+77. **The app's sidebar keeps its width on a phone-sized window**, as it has since v1.0, so the Video page has about a third of such a screen. The shell is not changed in this stage; the PRD asks for "usable on mobile but not optimised for it" and that sentence is about the shell, not this module.

@@ -264,3 +264,17 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 71. **[process] The unit-test list in the contract (§7.6) was the most useful page of the stage.** Each line named a rule that no browser test could reach (the 60-second still, one job for two requests, the cost of a call), so none of them was left to chance.
     - *Kit change:* keep that section in every kit, and write it before the E2E scenarios, not after.
+
+### 2026-12-14 · v1.4 video (stage 21)
+
+72. **[contract] The selector table was enough to build the page in one pass.** Every element the specs touch had a name, its attributes (`data-status`, `data-usd`, `data-spent`) and one line on when it exists, so all six scenarios passed on their first run.
+    - *Kit change:* none. Keep "attribute and when it exists" as columns of the selector table.
+
+73. **[verification] The specs could not see that the picture was the wrong shape.** A wide clip's still was drawn in a tall frame, because a width and a maximum height do not keep an aspect ratio. Every assertion passed; a screenshot in the MCP walk showed it in a second.
+    - *Kit change:* in CLAUDE.md's step 4, add: "take a screenshot of each new page in each of its main states and look at it; a passing spec says nothing about layout".
+
+74. **[process] The mock's pictures are one flat colour and one shape**, so a screenshot of the Video page says little, and the README has no picture of it. A real one costs a real clip.
+    - *Kit change:* ask for fixtures that look like the real thing (a photo-like still per shape), or plan one paid run for the README's screenshots and say so in the PRD.
+
+75. **[contract] "Usable on mobile" has no scenario**, and the shell's sidebar does not fold on a narrow window. A new page inherits that and cannot fix it alone.
+    - *Kit change:* either drop the sentence from the PRD or add one scenario at a phone-sized viewport to the first stage that builds the shell.

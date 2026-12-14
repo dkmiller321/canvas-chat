@@ -1,3 +1,4 @@
+import { Clapperboard } from "lucide-react";
 import type { Module } from "@/modules/types";
 import { video } from "./gate";
 
@@ -10,6 +11,7 @@ export const videoModule: Module = {
   id: video.id,
   name: "Video",
   routes: ["/video", "/api/video", "/api/test/video"],
+  page: { href: "/video", icon: Clapperboard },
   // A clip that was waiting when the server stopped is picked up again from its rows (V9).
   startup: async () => {
     const { videoApp } = await import("./app");

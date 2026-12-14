@@ -67,6 +67,12 @@ mindmap
       42 built-in cases
       Pass rate, time and cost
       Spending cap
+    Video
+      Idea to still to clip
+      Three shapes, four camera moves
+      Approve before the costly step
+      Clip library and MP4 download
+      24-hour spending cap
 ```
 
 | Area | What you get | Status |
@@ -92,6 +98,9 @@ mindmap
 | **Export** | Documents: Markdown, PDF, DOCX (with diagrams rendered in). Code: source file. Diagrams: PNG (optionally transparent), SVG (optionally dark), `.excalidraw` | ✅ |
 | **Evals** | Test a model on the app's own tasks before you switch to it: 42 built-in cases in ten task groups, up to four models side by side, with pass rate, time and cost for each | ✅ |
 | | A cost estimate before the run and a spending cap during it. Open any attempt to see what the model sent and which check it failed | ✅ |
+| **Video** | Turn one sentence into a short clip: the app writes the prompts, makes a still, and animates it only when you approve it | ✅ |
+| | Three shapes (vertical, wide, square) and four camera moves. Every clip is kept in a library, plays in the page and downloads as an MP4 | ✅ |
+| | The price is shown before each step, and a 24-hour spending cap stops a step that would pass it | ✅ |
 | **Planned** | User-defined custom quick actions | 🔜 |
 
 ---
@@ -197,6 +206,12 @@ Supported syntax for each language is listed in [`docs/DECISIONS.md`](docs/DECIS
 
 **Should you switch models?** Pick up to four, and Canvas Chat runs each through the same prompts and tools it uses in real chats: creating and editing documents, code and diagrams, rewriting a selection, quick actions and titles. Each cell is a pass count you can open to read the model's tool calls. Runs use built-in documents and diagrams, so nothing from your chats is sent or changed. The screenshot is a real run: 84 model calls, 51 seconds, about two cents.
 
+### Video
+
+**One sentence in, a short clip out, and you approve the costly step.** Open **Video** in the sidebar, describe the clip, and pick a shape and a camera move. A text model turns the idea into two detailed prompts, and an image model makes a still from the first. Nothing else is spent until you press **Animate**: if the still is wrong, try another, which costs far less than a clip. An approved still becomes the first frame of the clip, which is made in the background, so you can close the page and find it in the library later.
+
+Each button shows what it will cost, each clip lists what it has cost, and the page shows what you spent in the last 24 hours against the cap. A step that would pass the cap is refused.
+
 ---
 
 ## Quick start
@@ -220,6 +235,18 @@ ALLOWED_MODELS=<model-a>,<model-b>   # any OpenRouter model ids, shown in the mo
 DEFAULT_MODEL=<model-a>
 TASK_MODEL=<model-b>                 # cheaper model for titles and quick actions
 ```
+
+Video needs two more settings with real models, an image model and an image-to-video model from OpenRouter:
+
+```sh
+IMAGE_MODEL=<image-model>            # makes the still
+VIDEO_MODEL=<video-model>            # animates it; this is the step that costs the most
+VIDEO_DAILY_CAP_USD=5                # no step starts once it would pass this within 24 hours
+CLIP_SECONDS=5
+CLIP_RESOLUTION=720p
+```
+
+Stills and clips are files in the Compose volume `media` (`MEDIA_DIR`), and their records are in Postgres. To leave a feature out, list it in `DISABLED_MODULES` (for example `DISABLED_MODULES=video`).
 
 > [!IMPORTANT]
 > The app binds to `127.0.0.1` and has **no login**. It is meant for one person on their own machine. Your API key stays on the server and never reaches the browser.
@@ -262,7 +289,8 @@ flowchart LR
 - **Everything is versioned.** Every change by the AI or the user is stored as an immutable artifact version in Postgres. Diffs, restore and branching are built on that history.
 - **Diagrams are converted in the browser.** Mermaid becomes Excalidraw shapes through `mermaid-to-excalidraw`. Everything else (Mermaid class, state, ER and mind-map diagrams, JSON graphs, DOT, PlantUML and D2) is parsed into one neutral graph by our own parsers, then laid out as a compound graph and styled. PlantUML sequence diagrams are translated to Mermaid. DOT, PlantUML and D2 are also parsed on the server, so the model gets line-numbered syntax errors back.
 - **Exports render on the server.** PDF uses headless Chromium, DOCX uses the `docx` library, and diagram embeds are rendered into both.
-- **Features are modules.** One list in `src/modules/index.ts` declares each module's sidebar entry, startup work, test reset and chat tools, and the shell is built from it. A module with its own page (Evals) keeps its code and tables in `src/modules/<id>/`, and can be switched off with `DISABLED_MODULES` in `.env`.
+- **Features are modules.** One list in `src/modules/index.ts` declares each module's sidebar entry, startup work, test reset and chat tools, and the shell is built from it. A module with its own page (Evals, Video) keeps its code and tables in `src/modules/<id>/`, and can be switched off with `DISABLED_MODULES` in `.env`.
+- **Video runs as jobs.** A clip is a row in Postgres that moves through states (still pending, still ready, video pending, video ready, failed). A worker inside the server picks up waiting clips, runs at most two video jobs at a time, retries a failed job once, and carries on with unfinished clips after a restart. Every paid call is recorded, and the spending cap is checked before each one.
 
 | Layer | Tech |
 | --- | --- |
@@ -284,7 +312,7 @@ BASE_URL=http://127.0.0.1:3000 pnpm test:e2e        # E2E against the Compose st
 RUN_SMOKE=1 pnpm test:e2e --grep @smoke             # real model; needs OPENROUTER_API_KEY and MOCK_LLM=0
 ```
 
-> **The E2E suite empties the database it runs against** (every chat, artifact and eval run). Point it at a throwaway database, not the one that holds your chats.
+> **The E2E suite empties the database it runs against** (every chat, artifact, eval run and clip). Point it at a throwaway database, not the one that holds your chats.
 
 The E2E suite runs against the deterministic mock model, so it is fast and needs no network. Each spec maps to an acceptance criterion in [`docs/E2E_TESTS.md`](docs/E2E_TESTS.md).
 

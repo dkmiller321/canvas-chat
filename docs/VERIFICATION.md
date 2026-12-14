@@ -693,3 +693,33 @@ What surprised me:
 - **E2E-67 and a stage without a page could not both hold** with the module type as stage 19 left it. Listing Video made it a sidebar entry, and E2E-67 opens every sidebar entry. The API contract already listed `page` and `switchable` separately, so the type now does too.
 - **OpenRouter's video prices come under several key names** (dollars or cents a second, with or without a resolution suffix), and a model that makes sound has separate prices with and without it. A model priced another way, by token for example, has no per-second figure, so its clip estimate is unknown and the cap allows it until the cap is reached.
 - **All eight scenarios passed on their first run.** The engine had been run 25 times in memory before any server started; the unit tests had already found the defect above.
+
+## Stage 21 — Video page (2026-12-14)
+
+What was built (PRD Addendum D: V1, V2, V5, V6, V10, V11, V13 to V15, V18): the Video page. The module now has a sidebar entry, `/video` holds the form (idea, shape, camera move), the spend against the cap and the library, and `/video/<id>` shows one clip: its still or its player, the next step with its price, the prompts, the models, what it has cost, Start again and Delete. The pages are rendered on the server and kept current by reading the API again while a step runs. The route files under `src/app/(app)/video/` only wire the module up; everything else is in `src/modules/video/`.
+
+- `pnpm typecheck && pnpm test`: pass, **459/459** in 42 files (14 new: 12 for the page's wording, frame and money formats in `labels.test.ts`, and the structure test's checks of the new route files).
+- `pnpm format:check`: pass.
+- E2E on the dev server (mock model, throwaway Postgres on port 5439, `E2E_PORT=3456`, Playwright starting the server): `--grep @stage21` **6 passed / 0 failed** on the first run; then every scenario of stages 0 to 21, **81 passed / 0 failed** (5.2 min). That is E2E-01 to E2E-67 and E2E-69 to E2E-82. No spec was edited.
+- E2E-68 with `MODULES_OFF=1`: **1 passed**. With Video switched off its sidebar link is gone, and `/video` and `/api/video/status` answer 404.
+- MCP walkthrough (`playwright-headless`, dev server, 1280 × 900, with a screenshot of each state):
+  - E2E-77: the sidebar's `video-link` carries `data-module-id` `video` and opens `/video`. The idea field is empty and is labelled "Your idea"; Vertical 9:16 and Slow push-in are checked; `still-cost` is 0.04; the spend reads 0 of 5; the library is empty. With focus on the vertical shape, the right arrow key checked Wide 16:9. Submitting `ab` showed "Describe the clip in 3 to 300 characters.", stayed on `/video` and created no clip. Pass.
+  - E2E-78: `a red fox in snow`, Wide, Orbit: the page moved to `/video/<id>` and showed the still (version 1) with "Animate for $0.50" (`data-usd` 0.5), a polite live status, and no player. Try another still gave version 2 with a new URL. After Animate the page went to `video_pending` with both buttons gone and Delete disabled, then to `video_ready` with a `<video controls>`, no still, and a download link ending `?download=1`. Total 0.581. Pass. (The download's bytes were compared by the spec, not in the walk.)
+  - E2E-79: `a slow river [slow-video]` was animated, then New chat, two seconds, and back through the sidebar: the library held that one clip as `video_pending`. Opening it reached `video_ready`; after a reload it was still `video_ready` with the player visible. A second clip made through the API was listed first as `still_ready`, the first clip second. Pass.
+  - E2E-80: `a kite [fail-video]`, Square, Handheld follow: after Animate the clip failed with `clip-error` at step `video` reading "mock: provider failure", no Animate button, no player, the still kept. Start again opened `/video?from=<id>` with the idea, Square and Handheld follow filled in. `a kite [fail-still]` failed at step `still` with "mock: image failure", no still and no Animate. Pass.
+  - E2E-81: with 4.70 of 5.00 spent, the clip's Animate was disabled with a message naming the cap, and Try another still was enabled. On `/video` the spend read 4.7, Make the still was enabled and there was no cap message. After 0.29 more the button was disabled with the message visible, and on the clip Try another still was disabled too. Pass.
+  - E2E-82: a finished clip showed both prompts, `mock/image` and `mock/video`, and a total of 0.541. Delete asked for confirmation, then the page returned to `/video` with an empty library; the clip answered 404 and none of its files was left. On a `[slow-still]` clip Delete was disabled. Pass.
+  - The browser console held two errors in the whole walk, both from requests I made on purpose (a 404 for the deleted clip, and one mistyped test call).
+
+Not run in this stage: the real-model smoke suite (unchanged since stage 20: SMOKE-6 waits for the owner's say-so). The specs of stages 22 and 23 fail, as expected, until those stages are built.
+
+Defects found and fixed before commit, all three by looking at screenshots in the walk. Every spec passed with them in place:
+1. **A wide clip's still was drawn in a tall frame.** The frame had a width and a maximum height, which do not keep an aspect ratio, so a 16:9 clip got a nearly square box and the picture floated in it. The frame's width is now worked out from the shape and the window's height (`frameCss`, unit-tested).
+2. **The next step and its price sat far from the picture.** On a vertical clip the details column started 230 pixels to the right of the still. The details now sit beside the picture for all three shapes.
+3. **A clip said "Waiting for a free slot" the moment Animate was pressed**, although nothing else was running: the worker had simply not looked yet. It now says the video is starting and may wait for its turn.
+
+What surprised me:
+- **Six scenarios passing told me nothing about how the page looked.** All three defects above were visible in the first two screenshots and in no assertion.
+- **A clip page with a failed still said "Video: chosen when you animate"**, which can never happen for that clip. It now says "none". Small, and again only seen by reading the page.
+- **The shell's sidebar does not fold on a phone-sized window** (it has not since v1.0), so a 390-pixel window leaves the Video page about a third of the screen. The page itself stacks correctly below the `lg` width. Not changed here (DECISIONS #77).
+- **The mock's pictures are one flat colour in one shape**, so the README has no screenshot of this page yet. A real one costs a real clip.
