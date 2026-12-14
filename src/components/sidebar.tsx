@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquare, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { FlaskConical, MessageSquare, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -146,13 +146,20 @@ export function Sidebar() {
         )}
       </nav>
 
-      <div className="flex items-center gap-1 border-t p-2">
-        <Button asChild variant="ghost" size="sm" className="flex-1 justify-start">
-          <Link href="/settings" data-testid="settings-link">
-            <Settings /> Settings
+      <div className="flex flex-col gap-1 border-t p-2">
+        <Button asChild variant="ghost" size="sm" className="justify-start">
+          <Link href="/evals" data-testid="evals-link">
+            <FlaskConical /> Evals
           </Link>
         </Button>
-        <ThemeToggle />
+        <div className="flex items-center gap-1">
+          <Button asChild variant="ghost" size="sm" className="flex-1 justify-start">
+            <Link href="/settings" data-testid="settings-link">
+              <Settings /> Settings
+            </Link>
+          </Button>
+          <ThemeToggle />
+        </div>
       </div>
     </aside>
   );

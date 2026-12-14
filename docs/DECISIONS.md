@@ -43,3 +43,12 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 30. **The cap is checked before each attempt starts**, against the cost recorded so far. Attempts already in flight finish, so a run can end up to three calls over. Cancel aborts the calls in flight and records them as not run.
 31. **Model list.** Outside mock mode it is OpenRouter's public `GET /api/v1/models`, fetched without the API key and cached for an hour. A model in `ALLOWED_MODELS` can always be tested, with an unknown price if it is not listed. When the list cannot be loaded, an id outside `ALLOWED_MODELS` is refused with 503, because it cannot be checked. A negative ("variable") price is unknown.
 32. **The active run is held on `globalThis`**, like the database pool, so a dev hot reload keeps it. The slot is freed before the final status is written, so a client that sees a run end can start the next one at once.
+
+## 2026-12-13 — v1.3 model evals (stage 18)
+
+33. **The page is called "Evals"** (the PRD's open question), and opens on the newest run, so a run that is still going is found again after leaving the page.
+34. **The form always starts from the current default model.** It is not filled from the run on screen; past runs are opened from the history.
+35. **Progress counts attempts that ran.** `data-done` on `eval-progress` is every finished attempt, as the contract says, but the text and the bar separate attempts that ran from those a cancel, the cap or a provider error prevented.
+36. **Making a tested model the default or task model reads the settings again before saving**, so a change made elsewhere since the page loaded is kept. The buttons appear once a run has ended.
+37. **Deleting a run asks for confirmation** (`window.confirm`), unlike deleting a chat: a run's results cost money to produce.
+38. **A running run is polled every 700 ms.** There is no streaming of progress.

@@ -190,3 +190,13 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 50. **[stack] On Windows, stopping a background shell leaves `next dev` running.** The Node child kept port 3000 and kept working.
     - *Kit change:* note in CLAUDE.md: "after stopping the dev server, check the port and stop the `node` process that owns it."
+
+### 2026-12-13 · v1.3 evals (stage 18)
+
+51. **[process] Specs written before the UI caught two real races on their first run.** Both came from the helpers acting faster than a person: typing the next model id while the last was still being checked, and reading the table straight after opening a past run. Neither assertion had to change; the page did.
+    - *Kit change:* keep "helpers do not wait between steps" as a rule in the E2E guidance. Fast, unpadded helpers are what expose stale-state bugs.
+
+52. **[process] A hand-written walkthrough script can fail for its own reasons.** Two MCP scripts in this stage produced wrong-looking results (a duplicate model; `locator.all()` read before render). Each cost a few minutes of chasing an app bug that did not exist.
+    - *Kit change:* in the MCP walkthrough step, say: "if a walkthrough result disagrees with a passing spec, check the script first: prefer auto-waiting locators, never `all()` straight after navigation."
+
+53. **[process] Screenshot review again found what the specs could not** (4 of the 6 defects): a full progress bar after a cancel, misaligned rows, an unthemed native control, and a missing "after a retry" count. See #37.

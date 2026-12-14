@@ -2,7 +2,7 @@ import { asc, count, desc, eq, sql } from "drizzle-orm";
 import { db, type Db } from "@/db/client";
 import { evalResults, evalRuns } from "@/db/schema";
 import type { AttemptResult } from "./attempt";
-import { groupOfCase } from "./case";
+import { groupOfCase, type Step } from "./case";
 import { summarize } from "./summary";
 
 /** Storage for runs and their results (PRD Addendum C, data model). */
@@ -40,7 +40,13 @@ export function interruptRunning(d: Pick<Db, "update">) {
 /** Every run, newest first. */
 export async function listRuns() {
   const rows = await db.select().from(evalRuns).orderBy(desc(evalRuns.createdAt));
-  return rows.map((r) => ({ id: r.id, status: r.status, models: r.models, createdAt: r.createdAt.toISOString() }));
+  return rows.map((r) => ({
+    id: r.id,
+    status: r.status,
+    suiteVersion: r.suiteVersion,
+    models: r.models,
+    createdAt: r.createdAt.toISOString(),
+  }));
 }
 
 /** A run with its progress and its summary per model and group, or null. */
@@ -81,8 +87,17 @@ export async function getResults(runId: string) {
     .from(evalResults)
     .where(eq(evalResults.runId, runId))
     .orderBy(asc(evalResults.model), asc(evalResults.caseId), asc(evalResults.attemptNo));
-  return rows.map(({ id: _id, runId: _runId, ...r }) => ({ ...r, group: groupOfCase(r.caseId) }));
+  return rows.map(({ id: _id, runId: _runId, ...r }) => ({
+    ...r,
+    group: groupOfCase(r.caseId),
+    transcript: r.transcript as Step[],
+  }));
 }
+
+/** The JSON the run routes answer with. */
+export type RunListItem = Awaited<ReturnType<typeof listRuns>>[number];
+export type RunDto = NonNullable<Awaited<ReturnType<typeof getRun>>>;
+export type ResultDto = NonNullable<Awaited<ReturnType<typeof getResults>>>[number];
 
 /** Delete a finished run and its results. The active run is refused. */
 export async function deleteRun(id: string): Promise<"deleted" | "active" | "missing"> {

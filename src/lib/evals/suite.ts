@@ -752,6 +752,20 @@ export const SUITE: EvalGroup[] = [
   group("edit-selected-shapes", "Edit selected shapes", "main", "diagram-rewrite", editSelectedShapes),
 ];
 
+/** What a client may see of the suite: the groups and each case's request. Checks and reference answers stay on the server. */
+export function suiteOutline() {
+  return {
+    version: SUITE_VERSION,
+    groups: SUITE.map((g) => ({
+      id: g.id,
+      name: g.name,
+      role: g.role,
+      cases: g.cases.map((c) => ({ id: c.id, request: c.request })),
+    })),
+  };
+}
+export type SuiteOutline = ReturnType<typeof suiteOutline>;
+
 /** The chosen groups in suite order; every group when none are named. */
 export function groupsFor(ids: readonly GroupId[] = GROUP_IDS): EvalGroup[] {
   return SUITE.filter((g) => ids.includes(g.id));

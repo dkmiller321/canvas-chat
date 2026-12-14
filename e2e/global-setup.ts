@@ -10,6 +10,7 @@ export default async function globalSetup(config: FullConfig) {
   const warm = (path: string, init?: RequestInit) => fetch(new URL(path, baseURL), init).catch(() => undefined);
   await warm("/");
   await warm("/settings");
+  await warm("/evals");
   await warm("/c/00000000-0000-0000-0000-000000000000");
   await warm("/api/conversations");
   await warm("/api/conversations/00000000-0000-0000-0000-000000000000");

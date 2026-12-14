@@ -521,3 +521,37 @@ What surprised me:
 Known limits:
 - The real model is untested until SMOKE-5 runs in final acceptance.
 - An interrupted run has no rows for the attempts it never reached, so its counts add up to less than cases × attempts.
+
+## Stage 18 — Evals page (2026-12-13)
+
+What was built: `/evals` (sidebar link `evals-link`), in five client components under `src/components/evals/`: the run form (models, task groups, attempts, cap, estimate), the run view (status, progress, comparison table, comparison line, "use a tested model"), the attempt list and detail, and the run history. The comparison line and the money and time formats are pure functions in `src/lib/evals/compare.ts`.
+
+- `pnpm typecheck && pnpm test`: pass, **276/276** in 31 files (8 new, for `compare.ts`).
+- `pnpm format:check`: pass.
+- `pnpm test:e2e --grep @stage18` (dev server, mock model, throwaway Postgres on port 5439): **8/8 pass**. The first run was 6/8; see "Defects" below.
+- `pnpm test:e2e`, same setup, on the final code: **66 passed / 0 failed** (3.5 min). That is every scenario of stages 0–18.
+- MCP walkthrough (`playwright-headless`, with screenshots reviewed):
+  - E2E-59: one model chip (`mock/alpha`), ten ticked groups, attempts 3, cap 2, 126 calls and "about $0.795", the sequence-diagram note, Run enabled. Unticking Title gives 114 calls. Pass.
+  - E2E-60: `mock/missing` → "There is no model called mock/missing."; `mock/no-tools` → "…does not support tool calling…"; a repeated id → "…is already selected."; four models disable Add; after a removal Add works again. Pass.
+  - E2E-61: status `running` with a progress row per model (14/42 and 13/42 when read), then `done` at 42/42 each. `mock/alpha` passes every cell. `mock/beta`: Edit document 4 of 5 (3 first try, 1 after a retry), one fail each in Chat answer, Create diagram and Edit selected shapes, Title 3 of 3 with 1 not run. Cost $0.084 and $0.102, median 0.1 s. Line: "5 fewer attempts passed than on mock/alpha (37 of 41, against 42 of 42); about as fast; 1.2× the cost." Pass.
+  - E2E-62: the failed shapes attempt shows check `inside-selection`, the `update_diagram` call with `preset`, and the tool's refusal, twice. The Title attempt that did not run shows the rate-limit reason. The retried edit shows `TEXT THAT DOES NOT EXIST` in call 1 and the good edit in call 2. Pass.
+  - E2E-63: noted 4 attempts done, left for a new chat for 2 s, came back to `running` at 12. Cancel → `cancelled`; 16 attempts ran, 68 not run; Run enabled again. Pass.
+  - E2E-64: cap 0.01 shows the warning and disables Run; cap 2 runs to `capped` at $2.00 with 8 of 126 attempts run. Pass.
+  - E2E-65: only Title cells are shown. "Make default model" on `mock/beta` → `GET /api/settings` and the model picker on `/` both say `mock/beta`; back on `/evals` the run is still shown; "Make task model" → `taskModel` is `mock/beta`. `mock/gamma` has no buttons and shows `ALLOWED_MODELS=mock/alpha,mock/beta,mock/gamma`. Pass.
+  - E2E-66: two history items, newest first; the older one opens with only `mock/alpha` cells; both survive a reload; deleting asks "Delete this run and its results?", leaves one item, and the deleted run's API answers 404. Pass.
+
+Defects found and fixed before commit:
+1. **A model id typed while the previous one was being checked was wiped** (E2E-65 failed on it). Adding a model cleared the input when the check came back. It now clears only the id it added.
+2. **Opening a past run left the previous run's table on screen until the new one loaded** (E2E-66 failed on it). The table is now removed at the click.
+3. **After a cancel the progress bar was full and read "84 of 84 attempts"**, though 68 never ran (screenshot review). Progress now reads "16 of 84 attempts ran · 68 not run", and the bar shows the unrun part in grey.
+4. **The estimate, progress and "use a tested model" rows did not line up** when model ids had different lengths (screenshot review). All three lists use one grid.
+5. **The native `<progress>` bar ignored the theme** (green in Chromium). Replaced with a themed bar.
+6. **An edit cell showed only "first try"** (screenshot review). It now also shows passes "after a retry" (M12).
+
+What surprised me:
+- **Two of my own walkthrough scripts gave wrong results, not the app.** One added a model that was already selected; one read the checkboxes with `locator.all()` before the page had rendered, so it unticked nothing and ran all ten groups. Both looked like app bugs until checked.
+- **The MCP server takes over `confirm` dialogs**, so the delete step had to be split in two (click, then `browser_handle_dialog`).
+
+Known limits:
+- The real model is untested until SMOKE-5 runs in final acceptance.
+- Opening a cell loads every attempt of the run, transcripts included. That is fine at the run sizes the page allows (at most 4 models × 42 cases × 10 attempts).
