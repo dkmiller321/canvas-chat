@@ -480,3 +480,215 @@ These cannot be shown through the browser or the mock, so each needs a unit test
 - The estimate: calls, prompt size, output allowance and price, including the "unknown" case.
 
 M16 (reusing a model's latest results) is P2 and has no scenario.
+
+## 7. Addendum D — v1.4 stages 19–23 (modules and video)
+
+Same rules as above. The terms core, module, page module, clip, still and video attempt are defined in PRD Addendum D. Below, **cap** is `spend.cap` and **spent** is `spend.last24h`, both read from `GET /api/video/status`. Dollar amounts are compared to within a tenth of a cent.
+
+### 7.1 Harness
+
+**Pinned settings.** When Playwright starts the dev server itself, it sets `CLIP_SECONDS=5`, `CLIP_RESOLUTION=720p`, `VIDEO_DAILY_CAP_USD=5`, `DISABLED_MODULES=` (empty) and `MEDIA_DIR=.e2e-media`, so a developer's `.env` cannot change the results. A server started by hand for the suite (`BASE_URL`) must use the same values, with any media folder that is not the owner's.
+
+**Reset.** `POST /api/test/reset` also stops the video worker's jobs, removes every clip with its attempts, its spend rows and its media files, and clears the saved model choices. It deletes only the files of the clips it removes, never the whole media folder. It answers 200 whichever modules are switched off.
+
+**Switched-off run.** E2E-68 needs a server started with `DISABLED_MODULES=evals,video`. An id in `DISABLED_MODULES` that this version has no module for is ignored, so the same run works in stage 19, before the Video module exists. `MODULES_OFF=1 pnpm test:e2e` starts one and runs only the scenarios tagged `@modules-off`; every other run leaves them out. No other server may be using the port. Against a server started by hand, set `MODULES_OFF=1` and `BASE_URL`.
+
+**Mock providers.** With `MOCK_LLM=1`, the prompt rewrite, the image provider, the video provider and the model lists are scripted fakes (§7.4), and nothing is fetched from OpenRouter. The mock image model is `mock/image` and the mock video model is `mock/video`, whatever `.env` names. The text model is the task model. The mock providers report a cost for every call that succeeds, so every spend row made by a mock has source `reported`.
+
+**Mock model lists.** The price is the list price, and it is also what a mock call on that model reports as its cost.
+
+| Role | Model id | Price | Can do the job |
+|---|---|---|---|
+| image | `mock/image` | $0.04 a still | Yes |
+| image | `mock/image-pro` | $0.08 a still | Yes |
+| image | `mock/image-square` | $0.04 a still | No: it offers the 1:1 shape only. Its `problem` contains `aspect ratio`. |
+| video | `mock/video` | $0.10 a second ($0.50 a clip) | Yes |
+| video | `mock/video-pro` | $0.20 a second ($1.00 a clip) | Yes |
+| video | `mock/video-text` | $0.10 a second | No: it takes no first-frame image. Its `problem` contains `first-frame`. |
+
+Any other id is unknown.
+
+**Timing.** In mock mode the worker picks up new work within 1 s. Unless a scenario says otherwise, a clip reaches `still_ready` within 10 s of the request that started its still, and `video_ready` or `failed` within 30 s of Animate.
+
+**Test-only routes.** Like the reset, these answer 404 unless `MOCK_LLM=1`.
+
+| Endpoint | Behaviour |
+|---|---|
+| `POST /api/test/video/spend` | Body `{ usd, hoursAgo? }`. Adds one spend row of kind `video` for that amount, dated `hoursAgo` hours in the past (0 by default). Returns 200. |
+| `POST /api/test/video/restart` | Stops the video worker, discards everything it holds in memory, and starts it again, as a server restart would. Returns 200. |
+| `GET /api/test/video/clips/:id` | `{ submissions, spend, files, pictureType }`. `submissions` is the number of video jobs the mock provider has received for the clip since the last reset; a worker restart does not clear it. `spend` lists the clip's spend rows, oldest first: `[{ kind, model, usd, source }]`. `files` is `{ still, video, picture }`: whether each file is on disk. `pictureType` is the content type the server found in the stored picture's bytes, or null when there is no picture. The route also answers for a deleted clip, with an empty `spend`. |
+
+**Stage 20 has no page.** Its specs use the API only. In the MCP walkthrough, make the same calls with `fetch` from a page of the app.
+
+**Stage 23 adds no behaviour.** Besides E2E-86, its acceptance is that every earlier scenario still passes with no spec edited.
+
+### 7.2 API
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/modules` | Every module, in sidebar order: `[{ id, name, page, switchable, enabled, tools, artifactKinds }]`. `page` is the path of the module's page, or null. `switchable` says whether `DISABLED_MODULES` may name it. `tools` names the tools the module adds to chat, and `artifactKinds` the artifact kinds it owns. Never switched off. |
+| `GET /api/video/status` | `{ ready, problems, models: { text, image, video }, clip: { seconds, resolution }, estimates: { still, clip }, spend: { last24h, cap } }`. `ready` is false, with one sentence in `problems` for each reason, when the image or video model is not set or cannot do the job. Estimates are in dollars, or null when no price is known. |
+| `POST /api/video/clips` | Body `{ idea, aspectRatio?, preset? }` as JSON, or the same fields plus an optional `picture` file as `multipart/form-data`. `aspectRatio` is `9:16` (default), `16:9` or `1:1`. `preset` is `push-in` (default), `orbit`, `handheld` or `locked-off`. The idea is trimmed and must be 3 to 300 characters. Returns 201 with `{ id }`; 400 with `{ error }` for a refused body or picture; 429 with `{ error, code: "cap" }` when a still would pass the cap; 503 with `{ error, code: "not_ready" }` when the module is not ready. |
+| `GET /api/video/clips` | Every clip, newest first: `[{ id, idea, status, aspectRatio, stillUrl, createdAt }]` |
+| `GET /api/video/clips/:id` | `{ id, idea, aspectRatio, preset, status, failedStep, error, imagePrompt, motionPrompt, imageModel, videoModel, seconds, resolution, hasPicture, stillVersion, stillUrl, videoUrl, attempts, cost, createdAt }`. `status` is one of the five clip states. `failedStep` is `prompts`, `still` or `video` on a failed clip, otherwise null. `stillUrl` is null until a still exists and then changes with every new still. `videoUrl` is null unless the clip is `video_ready`. `videoModel` is null until Animate. `attempts` lists the video attempts, oldest first: `[{ attemptNo, status, error }]`. `cost` is `{ text, image, video, total }` in dollars. 404 for an unknown id. |
+| `POST /api/video/clips/:id/regenerate` | Makes another still. Returns 202; 409 with `{ error, code: "state" }` unless the clip is `still_ready`; 429 with `code: "cap"` when a still would pass the cap. |
+| `POST /api/video/clips/:id/animate` | Starts the clip's video. Returns 202; 409 with `code: "state"` unless the clip is `still_ready`; 429 with `code: "cap"` when the clip would pass the cap. |
+| `DELETE /api/video/clips/:id` | 204, and the clip's files are removed. 409 with `code: "state"` while the clip is `still_pending` or `video_pending`. |
+| `GET /api/video/clips/:id/still` | The current still, with its image content type. 404 when there is none. |
+| `GET /api/video/clips/:id/video` | The MP4 (`video/mp4`), only when the clip is `video_ready`; otherwise 404. Honours a `Range` header with 206. With `?download=1` it is sent as an attachment. |
+| `GET /api/video/models` | `{ image, video }`, each `{ current, saved, usd, options }`. `current` is the model id in use, or null. `saved` is true when it was chosen on the page. `usd` is the list price of one still or one clip, or null. `options` lists the provider's models for the role: `[{ id, name, usd, problem }]`, where `problem` is null for a model that can do the job and otherwise says why it cannot. |
+| `POST /api/video/models` | Body `{ role, model }`. `role` is `image` or `video`. `model` is an id, or null for the default. Returns 200 with the same body as the GET; 400 with `{ error }` for an unknown model or one that cannot do the job, in which case nothing changes. |
+
+Every `/api/video/*` route, and every `/api/evals/*` route, answers 404 while its module is switched off.
+
+### 7.3 Selectors
+
+Every sidebar link to a module's page has `data-module-id`, and no other element does. `evals-link` keeps its testid.
+
+| testid | Element |
+|---|---|
+| `video-link` | Sidebar link to `/video` |
+| `video-spend` | The spend of the last 24 hours against the cap; has `data-spent` and `data-cap`, in dollars. On `/video` and on a clip's page. |
+| `video-cap-message` | The message shown while a step on this page would pass the cap; contains `cap` |
+| `video-setup` | Shown in place of the form while the module is not ready (V14) |
+| `clip-idea` / `clip-idea-error` | The idea field and its inline error |
+| `clip-shape-9x16` / `clip-shape-16x9` / `clip-shape-1x1` | The shape radios |
+| `clip-preset-push-in` / `clip-preset-orbit` / `clip-preset-handheld` / `clip-preset-locked-off` | The camera-move radios |
+| `still-cost` | What a still costs; has `data-usd` |
+| `clip-submit` | Creates the clip and opens `/video/<id>` |
+| `clip-library-item` | A clip in the library (multiple), newest first; a link to `/video/<id>`; has `data-clip-id` and `data-status` |
+| `clip-view` | The opened clip; has `data-clip-id` and `data-status` |
+| `clip-status` | The clip's state in words; has `aria-live="polite"` |
+| `clip-still` | The still, an `<img>`; has `data-version` |
+| `clip-regenerate` | "Try another still" |
+| `clip-animate` | Animate; has `data-usd` and shows the amount |
+| `clip-player` | The finished clip, a `<video>` with `controls` |
+| `clip-download` | A link that downloads the MP4 |
+| `clip-error` | Why a clip failed; has `data-step` |
+| `clip-start-again` | Opens `/video` with the form refilled from this clip |
+| `clip-delete` | Deletes the clip and returns to `/video` |
+| `clip-image-prompt` / `clip-motion-prompt` | The two prompts |
+| `clip-models` | The models that made the clip |
+| `clip-costs` | What each step cost; has `data-total`, in dollars |
+| `video-model` | A model in use (two); has `data-role` (`image` or `video`), `data-model-id` and `data-usd` |
+| `video-model-change` | Inside a `video-model`: opens the list of models for that role |
+| `video-model-option` | One model in the open list (multiple); has `data-model-id` and `data-usable` (`true` or `false`). An unusable one shows why and cannot be chosen. |
+| `video-model-default` | Inside a `video-model`: sets the role back to its default. Present only while a choice is saved. |
+| `video-model-error` | The message shown when a switch is refused |
+| `clip-picture-input` | The file input for the reference picture |
+| `clip-picture-preview` | The picture as it will be sent, an `<img>` |
+| `clip-picture-remove` / `clip-picture-error` | Removes the picture; the message for a file that is not a picture |
+
+Amounts are shown as dollars with two decimals, for example `$0.50`.
+
+**Fixed strings.** The camera move's phrase starts the motion prompt, followed by one space and the rewritten motion:
+
+| Preset | Phrase |
+|---|---|
+| `push-in` | `Slow push-in toward the subject.` |
+| `orbit` | `Slow orbit around the subject.` |
+| `handheld` | `Handheld camera follows the subject.` |
+| `locked-off` | `Locked-off camera, only the subject moves.` |
+
+### 7.4 Mock scripts
+
+A trigger is a bracketed word anywhere in the idea. The idea is used exactly as typed, trigger included. The fixtures `still-a.png`, `still-b.png` and `clip.mp4` come from ClipGen; the two stills differ.
+
+| Script | Applies to | Mock output |
+|---|---|---|
+| S37 prompts | Every clip | After 200 ms: image prompt `MOCK IMAGE PROMPT: <idea>` and motion `MOCK MOTION: <idea>`. Cost $0.001. |
+| S38 flaky prompts | `[flaky-rewrite]` | The first reply for the clip is the text `not json`. The second is S37. Each costs $0.001. |
+| S39 still | Every still | After 600 ms: `still-a.png` for an odd still version, `still-b.png` for an even one. Cost: the image model's price. |
+| S40 slow still | `[slow-still]` | S39, after 5 s |
+| S41 failed still | `[fail-still]` | After 600 ms the call fails with `mock: image failure`. No cost. |
+| S42 video | Every video job | In progress for 2 s after it is submitted, then completed with `clip.mp4`. Cost: the video model's price per second, times the clip's seconds. |
+| S43 slow video | `[slow-video]` | S42, in progress for 8 s |
+| S44 failed video | `[fail-video]` | Every attempt fails 1 s after it is submitted, with `mock: provider failure`. No cost. |
+| S45 flaky video | `[flaky-video]` | Attempt 1 as S44. Attempt 2 as S42. |
+| S46 picture | A clip with a picture | S37 with `MOCK IMAGE PROMPT WITH PICTURE: <idea>`, and S39 with the two fixtures swapped |
+
+### 7.5 Scenarios
+
+"Make a clip" means `POST /api/video/clips` with the given idea and the defaults, and waiting for `still_ready`. "Animate" means `POST …/animate`, which must return 202 unless stated.
+
+**Stage 19 — Module structure**
+
+**E2E-67 @stage19 the module list (MOD1, MOD2, MOD3).** `GET /api/modules` returns 200. Ids are unique, every name is non-empty and every module is enabled. `chat` has no page and is not switchable. `evals` has the page `/evals` and is switchable. Across all modules, `tools` holds exactly `create_document`, `create_code`, `edit_document`, `create_diagram` and `update_diagram`, each once, and `artifactKinds` holds exactly `document`, `code` and `diagram`, each once. On `/`, the elements with `data-module-id` are exactly the modules that have a page, in list order, and each is a link to its module's page, which answers 200. `evals-link` has `data-module-id` `evals`, and clicking it opens `/evals`.
+
+**E2E-68 @stage19 @modules-off switched-off modules (MOD6).** On a server started with `DISABLED_MODULES=evals,video`: `GET /api/modules` returns 200, `chat` is enabled, and `evals` is not; `video` is not enabled either, once it is in the list. On `/` there is no `evals-link` and no `video-link`. `/evals`, `/video`, `/api/evals/suite`, `/api/evals/runs` and `/api/video/status` each answer 404. Chat still works: send `say hello`, and the reply is S1's text.
+
+**Stage 20 — Video engine**
+
+**E2E-69 @stage20 idea to still (V3, V4).** `GET /api/video/status` returns `ready` true, no problems, the models `mock/image` and `mock/video`, the clip settings 5 and `720p`, and the estimates 0.04 and 0.5. `POST /api/video/clips` with `{ idea: "  a red fox in snow  " }` returns 201. Within 10 s the clip is `still_ready`, with `idea` `a red fox in snow`, `aspectRatio` `9:16`, `preset` `push-in`, `seconds` 5, `resolution` `720p`, `imageModel` `mock/image`, `videoModel` null, `hasPicture` false, `stillVersion` 1 and no attempts. `imagePrompt` is `MOCK IMAGE PROMPT: a red fox in snow`, and `motionPrompt` is `Slow push-in toward the subject. MOCK MOTION: a red fox in snow`. `stillUrl` answers 200 with content type `image/png` and a non-empty body. `videoUrl` is null and `…/video` answers 404. `cost` is `{ text: 0.001, image: 0.04, video: 0, total: 0.041 }`. A clip posted with `{ aspectRatio: "16:9", preset: "orbit" }` keeps both, and its motion prompt starts with `Slow orbit around the subject. `. Each of these bodies returns 400 with an `error`: an idea of 2 characters, an idea of 301 characters, no idea, `aspectRatio` `4:3`, and `preset` `zoom`. An unknown clip id answers 404.
+
+**E2E-70 @stage20 another still (V5).** Make a clip and keep the bytes of its still. `POST …/regenerate` returns 202. Within 10 s the clip is `still_ready` again with `stillVersion` 2 and a different `stillUrl`, whose bytes differ from the first still. Both prompts are unchanged and `cost.image` is 0.08. A second regenerate gives `stillVersion` 3 and `cost.image` 0.12. Make a clip from `a tall ship [slow-still]` without waiting: while it is `still_pending`, regenerate, animate and delete each return 409 with `code` `state`.
+
+**E2E-71 @stage20 animate (V7, V10).** Make a clip. After 3 s it is still `still_ready`, with no attempts and `submissions` 0. Animate. The clip is `video_pending` and `videoModel` is `mock/video`. A second animate returns 409. Within 30 s the clip is `video_ready` with one attempt, `completed`. `videoUrl` answers 200 with content type `video/mp4` and a non-empty body. With `Range: bytes=0-99` it answers 206 with 100 bytes. With `?download=1` its `content-disposition` starts with `attachment`. `cost` is `{ text: 0.001, image: 0.04, video: 0.5, total: 0.541 }` and `submissions` is 1. Regenerate and animate each return 409.
+
+**E2E-72 @stage20 retry and failure (V3, V8, V15).**
+- `a kite [flaky-video]`, animated: `video_ready`, with two attempts. The first is `failed` with an error containing `mock: provider failure`; the second is `completed`. `cost.video` is 0.5 and `submissions` is 2.
+- `a kite [fail-video]`, animated: `failed`, with `failedStep` `video` and an error containing `mock: provider failure`. Both attempts are `failed`. `videoUrl` is null, `…/video` answers 404, the still still answers 200, and `cost.video` is 0. `DELETE` returns 204.
+- `a kite [fail-still]`: `failed` within 10 s, with `failedStep` `still` and an error containing `mock: image failure`. `stillUrl` is null, there are no attempts, `cost.image` is 0 and `cost.text` is 0.001. Regenerate and animate each return 409.
+- `a kite [flaky-rewrite]`: `still_ready` within 10 s, and its spend rows hold two of kind `text`.
+
+**E2E-73 @stage20 restart (V9).** Make a clip from `a slow river [slow-video]` and animate it. Once its attempt is `in_progress`, `POST /api/test/video/restart` returns 200. Within 30 s the clip is `video_ready`. It has exactly one attempt, `completed`, and `submissions` is 1.
+
+**E2E-74 @stage20 spend rows and the list (V11, V12).** In a chat, send `Write a document about coffee`. Make clips from `first clip` and then `second clip`, and animate the second to `video_ready`. `GET /api/video/clips` lists the two, `second clip` first, each with a `stillUrl`. The second clip's spend rows are, in order: `text` on the task model for 0.001, `image` on `mock/image` for 0.04 and `video` on `mock/video` for 0.5, all with source `reported`. Spent is 0.582. `DELETE` on the second clip returns 204: its id answers 404, its still and video URLs answer 404, its `files` are all false, the list holds one clip, and spent is still 0.582. The user's data is untouched: `GET /api/conversations` lists exactly one conversation, and its document is at version 1. After `POST /api/test/reset`, the list is empty and spent is 0.
+
+**E2E-75 @stage20 the cap (V12).** Spent is 0 and the cap is above 1. Make clip A: spent is 0.041. `POST /api/test/video/spend` with `{ usd: 100, hoursAgo: 25 }`: spent is still 0.041. Add spend to bring spent to cap − 0.3. Animate A returns 429 with `code` `cap`; A is still `still_ready` with no attempts, and `submissions` is 0. Regenerate A returns 202, and once A is `still_ready` again spent is cap − 0.26. Add 0.25. Regenerate A returns 429 with `code` `cap`, and so does a new clip. `GET /api/video/clips` lists one clip.
+
+**E2E-76 @stage20 two jobs at a time, and approved clips finish (V8, V12).** Make three clips from `river one [slow-video]`, `river two [slow-video]` and `river three [slow-video]`, and animate them in that order. Once the first two each have an attempt, the third is `video_pending` with none. Add spend equal to the cap. All three are `video_ready` within 60 s, each with `submissions` 1. A new clip returns 429.
+
+**Stage 21 — Video page**
+
+**E2E-77 @stage21 the page and the form (V1, V2, V6).** Click `video-link`: the URL ends in `/video`, and the link has `data-module-id` `video`. `clip-idea` is empty and has an accessible name. `clip-shape-9x16` and `clip-preset-push-in` are checked. With `clip-shape-9x16` focused, pressing the right arrow key checks `clip-shape-16x9`. `still-cost` has `data-usd` 0.04 and contains `$0.04`. `video-spend` has `data-spent` 0 and `data-cap` equal to the cap. There is no `clip-library-item`. Fill `clip-idea` with `ab` and click `clip-submit`: `clip-idea-error` is visible, the URL still ends in `/video`, and `GET /api/video/clips` is empty.
+
+**E2E-78 @stage21 idea to clip (V5, V6, V7, V10, U18, U20).** On `/video`, fill `clip-idea` with `a red fox in snow`, check `clip-shape-16x9` and `clip-preset-orbit`, and click `clip-submit`. The URL becomes `/video/<id>`, and `clip-view` has that id. `clip-status` has `aria-live` `polite`. Within 10 s `clip-view` has `data-status` `still_ready`, and `clip-still` has `data-version` 1 and has loaded. There is no `clip-player`. `clip-animate` has `data-usd` 0.5 and contains `$0.50`. Click `clip-regenerate`: within 10 s `clip-still` has `data-version` 2. Click `clip-animate`: `clip-view` has `data-status` `video_pending`, and `clip-animate` and `clip-regenerate` are gone or disabled. Within 30 s the status is `video_ready`: `clip-player` is a `<video>` with `controls` whose `src` ends in `/api/video/clips/<id>/video`, and clicking `clip-download` downloads a file whose name ends in `.mp4` and whose bytes equal the clip's video. The API shows the clip with `aspectRatio` `16:9` and `preset` `orbit`.
+
+**E2E-79 @stage21 the library, reloading, and leaving the page (V11, V13, U21).** On `/video`, submit `a slow river [slow-video]`, and click `clip-animate` once the still is ready. Click `new-chat`, wait 2 s, and click `video-link`: there is one `clip-library-item`, with that clip's id and `data-status` `video_pending` or `video_ready`. Click it: the URL is `/video/<id>`, and within 30 s `clip-view` has `data-status` `video_ready`. Reload: the status is `video_ready` and `clip-player` is visible. Make a second clip through the API and open `/video`: there are two items, the second clip first, with `data-status` `still_ready`.
+
+**E2E-80 @stage21 failure and start again (V15).** On `/video`, submit `a kite [fail-video]` with `clip-shape-1x1` and `clip-preset-handheld`, and click `clip-animate` once the still is ready. Within 30 s `clip-view` has `data-status` `failed`, and `clip-error` has `data-step` `video` and contains `mock: provider failure`. There is no `clip-animate` and no `clip-player`. Click `clip-start-again`: the path is `/video`, `clip-idea` holds `a kite [fail-video]`, and `clip-shape-1x1` and `clip-preset-handheld` are checked. Submit `a kite [fail-still]`: within 10 s the status is `failed`, `clip-error` has `data-step` `still`, and there is no `clip-still` and no `clip-animate`.
+
+**E2E-81 @stage21 the cap on the page (V12, U19).** Make clip A through the API, then add spend to bring spent to cap − 0.3. Open `/video/<A>`: `clip-animate` is disabled, `video-cap-message` is visible, and `clip-regenerate` is enabled. Open `/video` and fill `clip-idea` with `a red fox in snow`: `video-spend` has `data-spent` cap − 0.3, `clip-submit` is enabled and `video-cap-message` is hidden. Add 0.29 and reload: `clip-submit` is disabled and `video-cap-message` is visible. On `/video/<A>`, `clip-regenerate` is disabled.
+
+**E2E-82 @stage21 details and delete (V11, V18).** Make a clip from `a paper boat on a pond` through the API and animate it to `video_ready`. On `/video/<id>`: `clip-image-prompt` contains `MOCK IMAGE PROMPT: a paper boat on a pond`, `clip-motion-prompt` contains `Slow push-in toward the subject. MOCK MOTION: a paper boat on a pond`, `clip-models` contains `mock/image` and `mock/video`, and `clip-costs` has `data-total` 0.541. Click `clip-delete`, and confirm if asked: the path is `/video`, there is no `clip-library-item`, the clip's id answers 404 and its `files` are all false. Make a clip from `a tall ship [slow-still]` without waiting and open its page: while `clip-view` has `data-status` `still_pending`, `clip-delete` is absent or disabled.
+
+**Stage 22 — Video models and reference picture**
+
+**E2E-83 @stage22 the models in use (V16, U22).** `GET /api/video/models` returns, for `image`, `current` `mock/image`, `saved` false, `usd` 0.04 and three options; and for `video`, `current` `mock/video`, `saved` false, `usd` 0.5 and three options. The options for `mock/image-square` and `mock/video-text` have the problems of §7.1; the other four have `problem` null. On `/video` there are two `video-model`s: one with `data-role` `image`, `data-model-id` `mock/image` and `data-usd` 0.04, and one with `data-role` `video`, `data-model-id` `mock/video` and `data-usd` 0.5. Neither has a `video-model-default`.
+
+**E2E-84 @stage22 switching models (V16).** On `/video`, click the video row's `video-model-change`: three `video-model-option`s are listed. The one for `mock/video-text` has `data-usable` `false` and contains `first-frame`. Choose `mock/video-pro`: the video row has `data-model-id` `mock/video-pro` and `data-usd` 1, and a `video-model-default`. Reload: the row is unchanged. Through the API:
+- `POST /api/video/models` with `{ role: "video", model: "mock/video-text" }` returns 400 with an error containing `first-frame`. So does `mock/missing`, with any error. `{ role: "image", model: "mock/image-square" }` returns 400 with an error containing `aspect ratio`. After all three, `current` is `mock/video-pro` for video and `mock/image` for image.
+- `GET /api/video/status` has `estimates.clip` 1. A clip made and animated now ends with `videoModel` `mock/video-pro` and `cost.video` 1.
+- A switch does not disturb a clip in progress: make a clip from `a slow river [slow-video]`, animate it, then post `{ role: "video", model: null }`. `current` is `mock/video` and `saved` is false. The clip ends `video_ready` with `videoModel` `mock/video-pro` and `cost.video` 1.
+- Post `{ role: "image", model: "mock/image-pro" }`: `estimates.still` is 0.08, and a new clip has `imageModel` `mock/image-pro` and `cost.image` 0.08.
+- After `POST /api/test/reset`, both roles are back to `mock/image` and `mock/video` with `saved` false.
+
+**E2E-85 @stage22 reference picture (V17, U23).** Make clip N from `a toy robot on a beach` through the API, with no picture, and keep the bytes of its still. On `/video`, set `clip-picture-input` to a PNG of 2000 × 1000 pixels: `clip-picture-preview` is visible, and its image is 1536 × 768 pixels. Fill `clip-idea` with `a toy robot on a beach` and submit. Within 10 s the clip is `still_ready`: `hasPicture` is true, `imagePrompt` is `MOCK IMAGE PROMPT WITH PICTURE: a toy robot on a beach`, its still differs from N's, its `files.picture` is true, and its `pictureType` is `image/jpeg`, because the browser re-encoded the PNG. Regenerate it: its second still equals N's first. Animate it: it ends `video_ready`. Delete it: its `files` are all false. On `/video`, set `clip-picture-input` to a file named `notes.png` holding the text `not a picture`: `clip-picture-error` is visible and there is no `clip-picture-preview`. Set a real PNG and click `clip-picture-remove`: the preview is gone. Through the API, a multipart post with the 2000 × 1000 PNG as its `picture` returns 201, and that clip has `hasPicture` true and `pictureType` `image/png`. A multipart post whose `picture` is that text file returns 400, and so does one whose `picture` is 6 MB of zero bytes; neither creates a clip.
+
+**Stage 23 — Chat and Diagrams split**
+
+**E2E-86 @stage23 the Diagrams module (MOD8).** `GET /api/modules` lists `chat`, `diagrams`, `evals` and `video`. `diagrams` has no page, is not switchable, and has the tools `create_diagram` and `update_diagram` and the artifact kind `diagram`. `chat` has the tools `create_document`, `create_code` and `edit_document` and the artifact kinds `document` and `code`. On `/`, no element has `data-module-id` `diagrams`. Send `Draw a login flowchart`: `diagram-editor` is visible and version 1 of `Login Flow` is saved.
+
+**Smoke — real providers**
+
+**SMOKE-6 @smoke one real clip.** Skipped unless `RUN_VIDEO_SMOKE=1` is set as well as `RUN_SMOKE=1`, because it spends real money. `GET /api/video/status` has `ready` true. `POST /api/video/clips` with `{ idea: "a paper boat drifting on a pond at sunrise", aspectRatio: "16:9" }` returns 201. Within 90 s the clip is `still_ready` and its still is a non-empty image. Animate it. Within 22 minutes the clip is `video_ready`. Its video is non-empty and has `ftyp` at bytes 4 to 7. `cost.total` is above 0 and at most 0.70.
+
+### 7.6 Covered by unit tests, not E2E
+
+These cannot be shown through the browser or the mocks, so each needs a unit test before its stage is done:
+
+- The boundary rule (MOD4): the test fails when code outside a page module's folder imports from inside it, other than its route files and the module list, and when one page module imports another. From stage 23 it covers Chat and Diagrams too (MOD8).
+- `DISABLED_MODULES` naming `chat` or `diagrams` fails env validation with a message that names it. An id that this version has no module for is ignored.
+- A switched-off module's startup work does not run, and its reset step is skipped.
+- Two unreadable rewrite replies end the clip as `failed` at step `prompts`, and both calls are recorded as spend (V3).
+- A still that takes longer than 60 seconds ends the clip as `failed` at step `still`. Its late result is discarded, and its cost is still recorded (V4).
+- The video policy as a function of a clip's attempts: start, poll, expire at 10 minutes, retry once, give up; and an attempt left `starting` with no job id after a restart is failed and retried (V8, V9).
+- Two animate requests at the same moment start one job (V9).
+- The cost of a call: the reported cost; the list price marked `estimated` when none is reported; nothing when there is no price either. The 24-hour window and the cap arithmetic (V12).
+- Outside mock mode, a missing or unsuitable image or video model makes `ready` false with a reason, and `POST /api/video/clips` answers 503 (V14).
+- The real adapters: the request bodies and the reading of the replies for stills, video submit, video poll and video download, and the model checks (shapes, reference image, first-frame image, seconds, resolution), against OpenRouter's documented shapes.
+- A picture's type is decided from its bytes; no file name comes from user input (V17).
+- `Range` header parsing for the video route.
+
+V19 and V20 are P2 and have no scenario.

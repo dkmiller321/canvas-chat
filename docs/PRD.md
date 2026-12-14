@@ -456,3 +456,262 @@ The only change to existing code paths is that the tool definitions take an arti
 - [ ] Should a tested model be addable to the allowed list from the UI? This addendum keeps `ALLOWED_MODELS` in `.env`.
 - [ ] Is the page called "Evals" or "Model tests"?
 - [ ] Which comes next: saving a chat turn as a case, side-by-side chat, or reliability statistics from real use?
+
+## Addendum D — v1.4 modules and video (Dec 14, 2026)
+
+**Status: accepted by the owner on Dec 14, 2026.** The scenarios are in `docs/E2E_TESTS.md` §7. The open questions at the end are still open; the build uses the defaults written here until the owner answers them.
+
+Requested by the owner: to keep using Canvas Chat as "a project to build on when I have new ideas and features", to make it modular with one feature area in each module, and to bring in the ClipGen project "so I have a way to generate videos in canvas chat". The modules the owner named were normal chat, generate diagrams, run evals and generate videos.
+
+This addendum does two things. It gives the app a module structure, so that a new feature is added beside the existing ones and not woven through them. And it adds the first feature built on that structure: video clips, ported from the owner's ClipGen project (`../ClipGen`), a separate storefront app that turns a typed idea into a 5-second clip.
+
+The non-goals are unchanged, with one clarification. A module is part of this repository and is built with the app. Plugins loaded at run time, third-party modules and a marketplace stay non-goals.
+
+Scenarios E2E-67 onward and the mock scripts for stills and video go in `docs/E2E_TESTS.md` §7. They must be written before any code.
+
+### Terms
+
+| Term | Meaning |
+| --- | --- |
+| Core | What every module uses: the shell (sidebar, settings page, themes), the database, the env, the model provider, and the artifact store with its versions |
+| Module | One feature area with its own folder, tables, pages and API. It is built into the app, not loaded at run time. |
+| Page module | A module that is reached from its own sidebar entry and adds nothing to chat. Evals and Video are page modules. |
+| Clip | One idea taken through to a video: the idea, its two prompts, its still and its video |
+| Still | The image a clip starts from. It is the video's first frame. |
+| Video attempt | One video job for a clip. A clip gets at most two. |
+
+### User stories
+
+| # | As a user, I want to… | So that… |
+| --- | --- | --- |
+| U16 | add my next idea as its own module | the features I already rely on don't change when I do |
+| U17 | switch off a feature I'm not using | the sidebar shows only what I use |
+| U18 | type an idea and see a still before any video is made | I only pay for a clip I already like the look of |
+| U19 | see what a still and a clip will cost before I start them, and cap my spending | generating never surprises me with a bill |
+| U20 | watch progress, then play and download the clip | I can use it anywhere |
+| U21 | find and reopen every clip I've made | I don't lose a clip when I close the tab |
+| U22 | choose the image model and the video model, with their prices | I can trade quality against cost |
+| U23 | add a picture of my own subject | the clip shows my subject and not a look-alike |
+
+### Part 1: Modules
+
+**Where the code is today.** Evals is already close to a module: it has its own page, API routes, tables and folders. But the shell names it by hand in three places: the sidebar link, the startup step and the test reset. Chat, documents, code and diagrams are one body of code. More than 30 source files outside the diagram code refer to diagrams, among them the chat view, the canvas panel, the model's context, document export and the eval checks.
+
+#### The modules
+
+| Module | Owns | Sidebar | Can be switched off |
+| --- | --- | --- | --- |
+| Chat | Conversations, messages, the document and code canvases, quick actions, document export | New chat and the conversation list | No |
+| Diagrams | The diagram tools, the diagram canvas, formats, styles and layout, embeds, the shape library, diagram export | None: a diagram is made in a chat | No |
+| Evals | The suite, runs and results, `/evals` | Evals | Yes |
+| Video | Clips, stills, video jobs, media files, spend, `/video` | Video | Yes |
+
+- **Diagrams stay inside conversations.** The Diagrams module adds its tools and its canvas to chat. It is not a separate workspace, and every artifact still belongs to a conversation (A1).
+- **Until stage 23, Diagrams is part of the Chat module in code.** Separating the two is the largest change in this addendum, and Video does not depend on it, so it comes last.
+- **Declared links between modules.** Chat uses Diagrams for diagrams embedded in documents and their export. Evals uses Chat and Diagrams, because a case runs the live feature's own code (M2). Video uses no other module.
+
+#### Requirements
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| MOD1 | The app has one list of modules, in code. Every feature belongs to exactly one module or to core. | P0 |
+| MOD2 | A module declares in one place: its id and name; its sidebar entry, if it has a page; the model tools and artifact kinds it adds to chat, if any; what it does when the server starts; and what it clears on a test reset. | P0 |
+| MOD3 | The shell builds the sidebar, the startup sequence and the test reset from the module list. No shell file names a module's feature directly. | P0 |
+| MOD4 | A page module's code lives in its own folder, `src/modules/<id>/`, and its tables are defined there. Route files stay under `src/app/`, where Next.js needs them, and only wire the module up. Code outside the folder uses the module through its route files and the module list only. A page module may import core, and Chat or Diagrams where a link is declared above; it never imports another page module. A unit test enforces this. | P0 |
+| MOD5 | Moving existing features into modules changes no behaviour. Every route, API shape, table, fixed string and `data-testid` stays as it is, and no existing spec is edited. | P0 |
+| MOD6 | A page module can be switched off in `.env` with `DISABLED_MODULES`. Its sidebar entry is then gone, its pages and API answer 404, and its startup work does not run. Its tables and data are left alone. | P1 |
+| MOD7 | `CLAUDE.md` gains a "Modules" section: the steps to add a module, and the import rule. Its `src/` layout line gains `modules/`. | P1 |
+| MOD8 | Chat and Diagrams are separate modules in code. The diagram tools, the diagram artifact kind and its canvas, the diagram part of the model's context, and diagram embeds and their export all come from the Diagrams module through its declaration. The rule and the test of MOD4 then cover both. | P1 |
+
+### Part 2: Video
+
+#### What comes from ClipGen
+
+| ClipGen part | In Canvas Chat |
+| --- | --- |
+| Idea form: idea, shape, camera move | Kept |
+| Prompt rewriting | Kept, on the task model |
+| Content screen (refusing real people, copyrighted characters and so on) | Not carried over. It protected a public storefront. The providers' own moderation still applies, and a provider's refusal is shown as a failure with its reason. |
+| Free still preview, one regeneration | Kept as the check before the costly step. Stills are unlimited, and each one is charged to the owner. |
+| Stripe checkout and webhook | Replaced by the Animate button, which states the cost |
+| Video job, one retry, resume after a restart | Kept |
+| Order page reached by a secret link | Replaced by the library. The app is single-user on localhost, so there are no tokens. |
+| Per-IP limit, refund flag, deletion after 30 days | Dropped. Clips are kept until the owner deletes them. |
+| Daily spend cap and spend ledger | Kept. The ledger also records the model. |
+| Owner's Models page | Kept as model choice on the Video page, without the owner gate |
+| Reference picture | Kept, without the screen |
+| Landing page, sample clips, example ideas, legal pages | Dropped |
+| SQLite, the custom server script | Replaced by this app's Postgres, Drizzle and startup |
+
+ClipGen itself is not changed, and it stays the project for selling clips. Its code is copied and adapted, not shared between the two repositories. The image and video adapters call OpenRouter's image and video APIs with `fetch`, in the request shapes ClipGen proved on real runs in November 2026.
+
+#### How a clip is made
+
+1. The user opens **Video** from the sidebar. The page shows the form, the spend of the last 24 hours against the cap, and the library of earlier clips.
+2. They type an idea, pick a shape and a camera move, and may add one picture. The form says what a still costs.
+3. On submit, the app writes two prompts with the task model and then makes a still with the image model. The page shows progress, then the still.
+4. If the still is not right, "Try another still" makes a new one. If it is, the Animate button says what the clip will cost, and clicking it starts the video job.
+5. The page shows progress while the video model works, usually for a few minutes. Leaving the page does not stop it.
+6. The clip plays in the page and can be downloaded. It stays in the library until it is deleted.
+
+#### Clip states
+
+| State | Meaning | What the user can do |
+| --- | --- | --- |
+| `still_pending` | The prompts are being written or the still is being made | Wait |
+| `still_ready` | The still is shown | Try another still, Animate, delete |
+| `video_pending` | The clip is waiting in line or its video job is running | Wait |
+| `video_ready` | The clip is finished | Play, download, delete |
+| `failed` | A step failed. Nothing more is spent on this clip. | See the step and the reason, start again, delete |
+
+A clip is not an artifact in v1.4: it belongs to no conversation and has no versions.
+
+#### Requirements
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| V1 | A Video page at `/video`, opened from the sidebar. It shows the form, the spend of the last 24 hours against the cap, and the library. | P0 |
+| V2 | The form takes an idea (required, 3 to 300 characters), a shape (9:16 by default, 16:9 or 1:1) and a camera move (Slow push-in by default, Orbit, Handheld follow or Locked-off). | P0 |
+| V3 | One task-model call turns the idea and the camera move into an image prompt and a motion prompt. The app, not the model, adds the camera move's fixed phrase to the motion prompt. A reply the app cannot read is retried once. | P0 |
+| V4 | A still is made from the image prompt in the chosen shape and shown on the clip. A still that fails, or takes longer than 60 seconds, ends the clip as failed. | P0 |
+| V5 | "Try another still" makes a new still from the same prompts. It can be used any number of times. Each still is charged and replaces the one before. | P0 |
+| V6 | Cost is shown before it is spent. The form says what a still costs, and the Animate button says what the clip will cost. Both are estimates from the provider's list prices, and read "price unknown" when there is none. | P0 |
+| V7 | A video job is submitted only when the user clicks Animate on that clip. It is one image-to-video job: the video model, the still as the first frame, the motion prompt, `CLIP_SECONDS`, `CLIP_RESOLUTION` and the chosen shape. | P0 |
+| V8 | The job is polled until it completes or fails, with a 10-minute timeout. A failure or a timeout is retried once. A second failure ends the clip as failed. | P0 |
+| V9 | A double click, a second tab or a server restart never causes a second video job for the same attempt. Jobs in flight are picked up again after a restart. | P0 |
+| V10 | A finished clip plays in the page with native controls and downloads as an MP4. | P0 |
+| V11 | The library lists every clip, newest first, with its still, idea and state. A clip can be reopened. It can be deleted when no step is running, and deleting removes its files. | P0 |
+| V12 | Every text, image and video call is recorded with its model and cost. A step is refused when the spend of the last 24 hours plus that step's estimate would pass the cap. Clips already animating finish. | P0 |
+| V13 | State lives on the server. Reloading, or leaving and coming back, shows the current state, and generation continues while the page is closed. | P0 |
+| V14 | Outside mock mode, when the image model or the video model is not set or cannot do the job, the page says what is wrong and nothing can be generated. The rest of the app is unaffected. | P0 |
+| V15 | A failed clip shows which step failed and the reason the provider gave. "Start again" refills the form with its idea, shape and camera move. | P0 |
+| V16 | The Video page shows the image model and the video model in use, each with its list price, and lets the user switch either one (see "Models"). | P1 |
+| V17 | The form takes one optional picture of the user's own subject (see "Reference picture"). | P1 |
+| V18 | An opened clip shows its two prompts, the models that made it and what each step cost. | P1 |
+| V19 | Length and resolution chosen for each clip | P2 |
+| V20 | A `generate_video` tool in chat, with the clip shown in the conversation | P2 |
+
+#### Cost and limits
+
+- A still's estimate is the image model's list price for one image. A clip's estimate is the video model's list price per second, times `CLIP_SECONDS`.
+- Recorded cost is what the provider reports for the call. When it reports none, the list price is recorded and marked as an estimate.
+- The cap is `VIDEO_DAILY_CAP_USD`, $5.00 by default, over the last 24 hours. It is checked before each new clip, each new still and each Animate.
+- An automatic retry is not stopped by the cap, because its clip was already approved.
+- At most two video jobs are in flight at once. Further clips wait in line, in the order they were approved.
+- The work runs inside the app's server process and is driven from the database, as ClipGen's worker is. There is no queue and no new service.
+- Audio is not requested.
+
+#### Models
+
+- The image model and the video model each come from the choice saved on the Video page, or else from `IMAGE_MODEL` and `VIDEO_MODEL` in `.env`. The text model is the task model from Settings.
+- A model is checked against OpenRouter's public model lists before it is used or saved. No key is sent for the lists. An image model must offer all three shapes and accept a reference image. A video model must accept a first-frame image and offer `CLIP_SECONDS`, `CLIP_RESOLUTION` and all three shapes. A model that fails a check is refused with the reason.
+- A saved choice survives a restart. One that no longer passes the checks falls back to the `.env` model.
+- When the lists cannot be loaded, a switch is refused and the models in use keep working.
+- A switch never disturbs a clip in progress. Every clip records the models that made it, and a submitted job is polled by its job id.
+
+#### Reference picture
+
+- One PNG, JPEG or WebP file. The browser shrinks it before sending (longest side 1536 pixels, re-encoded as JPEG), which also drops camera metadata such as location.
+- The server accepts up to 5 MB and decides the type from the file's bytes, not its name.
+- The picture goes to the image model as a reference image, together with the image prompt. The still, not the picture, is the clip's first frame. A new still uses the same picture.
+- The text model does not see the picture. It is told that one is attached, so the image prompt refers to the subject in it.
+- The picture is stored with the clip and deleted with it.
+
+### Stages
+
+| Stage | Scope | Done when |
+| --- | --- | --- |
+| 19. Module structure | MOD1 to MOD7: the module list; the sidebar, startup and test reset built from it; Evals moved into its own folder as the first page module; switching page modules off | E2E-01 to E2E-66 pass with no spec edited. A unit test fails when code outside a page module reaches into it, or when one page module imports another. With `DISABLED_MODULES=evals`, the Evals link is gone and `/evals` and `/api/evals/suite` answer 404. |
+| 20. Video engine | V3, V4, V7 to V9 and V12, in mock mode and in the real adapters; the three tables; media storage; the worker; the clip API. No page. | Through the API with the mock providers: an idea becomes a still; an approved clip becomes an MP4 that downloads; `[flaky-video]` still ends in a clip after one retry; `[fail-video]` ends as failed with two attempts and a reason; a restart in the middle of a job leaves exactly one job per attempt, and the clip finishes; a step over the cap is refused. No row is added to `conversations`, `messages`, `artifacts` or `artifact_versions`. |
+| 21. Video page | V1, V2, V5, V6, V10, V11, V13 to V15, V18 | From the sidebar, an idea becomes a still, Animate shows a cost, and the clip plays and downloads. After a reload the clip is in the library. Leaving the page in the middle of a clip and coming back shows it further along. Deleting a clip removes it and its files. |
+| 22. Video models and reference picture | V16, V17, and the `@smoke` scenario | Switching the video model changes the model the next clip is made with, and an unsuitable model is refused with the reason. A clip made with a picture gets a still made from it. With a real key and `RUN_VIDEO_SMOKE=1`, one typed idea becomes a real clip at a recorded cost of $0.70 or less. |
+| 23. Chat and Diagrams split | MOD8 | Every scenario from E2E-01 onward passes with no spec edited. The boundary test of stage 19 covers Chat and Diagrams. |
+
+### Data model
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `clips` | id, idea, aspect_ratio, preset, status, failed_step, error, image_prompt, motion_prompt, image_model, video_model, seconds, resolution, has_picture, picture_file, still_file, still_version, video_file, approved_at, created_at, updated_at | `status` is one of the five clip states. Each change of status is one guarded update, so two requests cannot both advance a clip. File columns hold names the app made up, never user input. |
+| `clip_attempts` | id, clip_id, attempt_no, provider_job_id, request (JSON), status (`starting` \| `in_progress` \| `completed` \| `failed`), error, started_at, finished_at | Unique on (clip_id, attempt_no), with attempt_no limited to 1 or 2. This enforces V8 and V9. `request` records what was sent, without the image bytes. |
+| `media_spend` | id, clip_id, kind (`text` \| `image` \| `video`), model, usd, source (`reported` \| `estimated`), created_at | One row per billed call. A row outlives its clip, so the 24-hour total stays true after a delete. |
+
+The saved model choices are two rows in `settings`. Media files live on disk under `MEDIA_DIR` and are served by the module's API, by clip id. `POST /api/test/reset` also stops the worker's jobs, clears the three tables and the saved model choices, and deletes the media files of the clips it clears. It never empties the whole of `MEDIA_DIR`.
+
+### Configuration
+
+Every new variable is optional, so an existing `.env` keeps working.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DISABLED_MODULES` | empty | Page modules to switch off, comma-separated: `evals`, `video`. Naming `chat` or `diagrams` stops the app at startup with a message. An id that this version has no module for is ignored. |
+| `IMAGE_MODEL` | empty | The image model, until one is chosen on the Video page |
+| `VIDEO_MODEL` | empty | The video model, until one is chosen on the Video page |
+| `CLIP_SECONDS` | 5 | Length of every clip |
+| `CLIP_RESOLUTION` | 720p | Resolution of every clip |
+| `VIDEO_DAILY_CAP_USD` | 5 | Spending cap over the last 24 hours |
+| `MEDIA_DIR` | `./data/media` | Where stills, pictures and clips are written. In Compose it is a named volume. |
+
+### Non-functional requirements
+
+| Area | Requirement |
+| --- | --- |
+| Testability | `MOCK_LLM=1` also replaces the prompt rewrite and the image and video providers with scripted fakes, and nothing is fetched from OpenRouter. The mocks report fixed costs (rewrite $0.001; a still and a clip at the mock model's list price, which is $0.04 and $0.50 on the default mock models), so the estimate, the recorded spend and the cap can be asserted. Trigger words in the idea script the outcomes: `[flaky-rewrite]`, `[fail-still]`, `[fail-video]`, `[flaky-video]`, `[slow-still]` and `[slow-video]`. The model lists are fixed mock lists that include a model that cannot do the job. The suite runs with its own database and its own `MEDIA_DIR`. |
+| Smoke cost | One `@smoke` scenario makes one real clip. It spends real money (about $0.35 on ClipGen's models in November 2026), so it runs only when `RUN_VIDEO_SMOKE=1` is set as well as `RUN_SMOKE=1`. |
+| Latency | A still in 30 s median, and failed at 60 s. A clip in 5 min median after Animate, with a 10-minute timeout for each attempt. |
+| Reliability | Every approved clip ends as `video_ready` or `failed`. None is left hanging, and a restart never duplicates a video job. |
+| Security | The API key stays on the server. Media routes serve only files the app wrote, looked up by clip id. An uploaded picture's type is decided from its bytes. No user input forms a file path. |
+| Privacy | The idea goes to the text model. The prompts written from it go to the image and video providers, and the still goes to the video provider with them. The picture goes to the image provider only. Nothing else leaves the machine. |
+| Deployment | Still one `docker compose up` with the app and Postgres. Media is on a named volume, so clips survive a rebuild. |
+| Accessibility | Form controls have labels and work by keyboard. Status changes are announced in a live region. The player has native controls. |
+| Dependencies | No new runtime dependency |
+
+### Out of scope
+
+- Plugins loaded at run time, third-party modules and a marketplace.
+- Switching off Chat or Diagrams.
+- Clips as artifacts: a clip in a conversation, a clip in a document, versions of a clip (V20 is the first step, later).
+- Text-to-video with no still, and using an uploaded picture as the exact first frame.
+- Length or resolution chosen for each clip (V19), audio, voice and lip-sync.
+- Trimming, stitching, upscaling or any editing after generation.
+- Editing the two prompts by hand.
+- Cancelling a video job once it is submitted. Whether the provider stops billing a cancelled job is not known.
+- Animating a failed clip again from its existing still.
+- Video models in Evals.
+- Payments, accounts, sharing pages and public hosting.
+
+### Success metrics
+
+| Metric | Target |
+| --- | --- |
+| Existing behaviour changed by stages 19 and 23 | None: every existing scenario passes with no spec edited |
+| Files outside `src/modules/video/` that the Video module needs | Its route files, the module list, the schema file and a migration, the env file, and the media volume in Compose. Anything else is a gap in the module structure, to be fixed in stage 20 and recorded. |
+| Idea to still, median | 30 s or less |
+| Animate to a clip that plays, median | 5 min or less |
+| Approved clips that end as `video_ready` | 90% or more |
+| Video jobs submitted without an Animate click | 0 |
+| Recorded cost of one clip with two stills, at 5 s and 720p | $0.70 or less |
+
+### Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| Moving code in stages 19 and 23 breaks something the tests do not cover | Medium | No spec, test id or fixed string changes. A move and a logic change never share a commit. The full suite and the MCP walk run after each stage. |
+| The structure is shaped around today's features and does not fit the next one | Medium | Video is built after the structure and is the test of it. Whatever Video needed that the structure lacked is fixed in stage 20 and recorded in `docs/DECISIONS.md`. |
+| Separating Chat and Diagrams costs more than it returns | Medium | It is the last stage and nothing depends on it, so it can be re-scoped or dropped after stage 22 without affecting Video. |
+| A clip costs more than the page said | Medium | List-price estimates, recorded cost and the 24-hour cap. On ClipGen's real runs, Wan 3.0 billed $0.30 for a clip listed at $0.50. |
+| A video model refuses a first frame sent as a base64 data URL | Medium | `alibaba/wan-3.0` accepts it (ClipGen, Nov 24, 2026). Other models are untested. A refusal shows the provider's reason. Hosting stills publicly is out of scope: stop and ask. |
+| A clip arrives with sound | High | Known with Wan 3.0, which returned audio when asked not to (ClipGen decision 52). The clip is delivered as the model returns it. Removing the track needs a tool that is not a dependency. |
+| OpenRouter's image or video API has changed since ClipGen was built | Medium | Read the current guides before stage 20. Unit tests cover the documented shapes, and the `@smoke` scenario covers a real run. |
+| A failed video attempt is still billed | Unknown | ClipGen never answered this. A cost the provider reports for a failed attempt is recorded, and the cap counts it. |
+| The test reset deletes the owner's real clips | Medium | The reset route exists only with `MOCK_LLM=1`, and the suite runs with its own database and its own `MEDIA_DIR`. |
+| Media cannot be written in the container, which runs as a non-root user | Medium | Final acceptance makes a clip in the container, rebuilds, and plays the clip again. |
+| No content screen | Low while the app is single-user on localhost; high if it is ever exposed to other people | The app binds to localhost by default. Before any public deployment, bring ClipGen's screen back. |
+
+### Open questions
+
+- [ ] Is leaving out ClipGen's content screen right for a single-user app, or should it come along?
+- [ ] Should stage 23 (separating Chat and Diagrams) stay in v1.4, or wait until Video has been used for a while?
+- [ ] Are a $5.00 cap over 24 hours and two video jobs at once the right defaults?
+- [ ] Which image and video models does `.env.example` suggest? ClipGen made its example stills with `bytedance-seed/seedream-5-5` and its clips with `alibaba/wan-3.0`.
+- [ ] Is the sidebar entry called "Video" or "Clips"?
+- [ ] Which comes next after v1.4: a `generate_video` tool in chat, editing the prompts by hand, length and resolution for each clip, or animating a failed clip again?

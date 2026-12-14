@@ -4,6 +4,18 @@ import { defineConfig, devices } from "@playwright/test";
 const externalBaseUrl = process.env.BASE_URL;
 const baseURL = externalBaseUrl ?? "http://127.0.0.1:3000";
 const smoke = process.env.RUN_SMOKE === "1";
+// E2E-68 needs a server with modules switched off, so it has a run of its own (docs/E2E_TESTS.md §7.1).
+const modulesOff = process.env.MODULES_OFF === "1";
+
+/** Settings the mock suite pins, so a developer's `.env` cannot change the results (§7.1). */
+const mockEnv = {
+  MOCK_LLM: "1",
+  CLIP_SECONDS: "5",
+  CLIP_RESOLUTION: "720p",
+  VIDEO_DAILY_CAP_USD: "5",
+  MEDIA_DIR: ".e2e-media",
+  DISABLED_MODULES: modulesOff ? "evals,video" : "",
+};
 
 export default defineConfig({
   testDir: "e2e",
@@ -13,8 +25,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
+  grep: modulesOff ? /@modules-off/ : undefined,
   // @smoke hits the real model and only runs when asked for.
-  grepInvert: smoke ? undefined : /@smoke/,
+  grepInvert: modulesOff ? undefined : smoke ? /@modules-off/ : /@smoke|@modules-off/,
   reporter: [["list"]],
   globalSetup: "./e2e/global-setup.ts",
   use: {
@@ -28,8 +41,10 @@ export default defineConfig({
     : {
         command: "pnpm dev",
         url: `${baseURL}/api/health`,
-        reuseExistingServer: !process.env.CI,
+        // A server that is already running was not started with the switched-off modules.
+        reuseExistingServer: !process.env.CI && !modulesOff,
         timeout: 180_000,
-        env: { MOCK_LLM: smoke ? "0" : "1" },
+        // The switched-off run is a mock run even when RUN_SMOKE is set.
+        env: smoke && !modulesOff ? { MOCK_LLM: "0" } : mockEnv,
       },
 });

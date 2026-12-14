@@ -8,5 +8,6 @@ playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 screenshots/
+.e2e-media/
 .env.*
 !.env.example

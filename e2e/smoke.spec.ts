@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { artifactIdOfCard, getArtifact, sceneLabels, send } from "./helpers";
+import { animate, fetchBytes, startClip, videoStatus, waitForClip } from "./video-helpers";
 
 // Real model, manual only: needs RUN_SMOKE=1 and OPENROUTER_API_KEY. No database reset between steps.
 test.skip(
@@ -81,4 +82,24 @@ test("SMOKE-5 @smoke eval run", async ({ request }) => {
   for (const r of results) expect(["pass", "fail", "not_run"]).toContain(r.outcome);
   expect(results.some((r) => r.outcome === "pass")).toBe(true);
   expect(run.summary[0]?.cost).toBeGreaterThanOrEqual(0);
+});
+
+test("SMOKE-6 @smoke one real clip", async ({ request }) => {
+  // A real clip costs real money, so it needs its own switch as well as RUN_SMOKE.
+  test.skip(process.env.RUN_VIDEO_SMOKE !== "1", "Set RUN_VIDEO_SMOKE=1 to make one real clip");
+  test.setTimeout(25 * 60_000);
+
+  expect((await videoStatus(request)).ready).toBe(true);
+  const id = await startClip(request, "a paper boat drifting on a pond at sunrise", { aspectRatio: "16:9" });
+
+  const ready = await waitForClip(request, id, "still_ready", 90_000);
+  expect((await fetchBytes(request, ready.stillUrl)).length).toBeGreaterThan(0);
+
+  await animate(request, id);
+  const done = await waitForClip(request, id, "video_ready", 22 * 60_000);
+  const video = await fetchBytes(request, done.videoUrl);
+  expect(video.length).toBeGreaterThan(0);
+  expect(video.subarray(4, 8).toString("latin1")).toBe("ftyp");
+  expect(done.cost.total).toBeGreaterThan(0);
+  expect(done.cost.total).toBeLessThanOrEqual(0.7);
 });

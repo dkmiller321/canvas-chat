@@ -26,4 +26,17 @@ export default async function globalSetup(config: FullConfig) {
   await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000");
   await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000/results");
   await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000/cancel", { method: "POST" });
+  await warm("/api/modules");
+  await warm("/video");
+  await warm("/video/00000000-0000-0000-0000-000000000000");
+  await warm("/api/video/status");
+  await warm("/api/video/clips");
+  await warm("/api/video/clips", { method: "POST", body: "{}" });
+  await warm("/api/video/clips/00000000-0000-0000-0000-000000000000");
+  await warm("/api/video/clips/00000000-0000-0000-0000-000000000000/regenerate", { method: "POST" });
+  await warm("/api/video/clips/00000000-0000-0000-0000-000000000000/animate", { method: "POST" });
+  await warm("/api/video/clips/00000000-0000-0000-0000-000000000000/still");
+  await warm("/api/video/clips/00000000-0000-0000-0000-000000000000/video");
+  await warm("/api/video/models");
+  await warm("/api/test/video/clips/00000000-0000-0000-0000-000000000000");
 }

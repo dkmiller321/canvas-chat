@@ -219,3 +219,14 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 58. **[env] Port 3000 could not be bound after a restart.** Windows had reserved ports 2596 to 3395 (`netsh interface ipv4 show excludedportrange protocol=tcp`), so `next dev` failed with `EACCES`. The dev script and the Playwright config both hardcode 3000, so the suite ran only by starting Next by hand on another port and setting `BASE_URL`.
     - *Kit change:* read the dev port from one variable (for example `E2E_PORT`, default 3000) in both the dev script and the Playwright config.
+
+### 2026-12-14 · v1.4 contract (modules and video)
+
+59. **[contract] A setting for a later stage made an earlier stage's scenario impossible on paper.** The switched-off run starts the server with `DISABLED_MODULES=evals,video`, and my first draft also said an unknown id stops the app at startup. E2E-68 is a stage 19 scenario, and Video is not a module until stage 20, so stage 19 could never have passed. Found by reading each scenario against the PRD's stage table before any code was written. The rule is now "an id with no module is ignored".
+    - *Kit change:* when one contract covers several stages, add a check to the kit's contract step: "for each scenario, can it pass at its own stage with nothing from a later stage?"
+
+60. **[contract] One scenario needs the server started differently, so the suite now needs two runs.** Playwright starts one server per config. E2E-68 has its own tag (`@modules-off`) and its own switch (`MODULES_OFF=1`), and every other run leaves it out, so "all scenarios pass" is two commands.
+    - *Kit change:* E2E_TESTS.md §1 should list every run the suite needs (default, switched-off, smoke), and the per-stage checklist in CLAUDE.md should name them.
+
+61. **[contract] The draft test reset would have emptied the whole media folder.** A mock run pointed at the owner's folder would have deleted their clips, the same kind of loss as the suite wiping the owner's chats (#46, #56). The reset now deletes only the files of the clips it removes, and the Playwright config pins the suite's own `MEDIA_DIR`.
+    - *Kit change:* a test reset should say what it deletes row by row, never "everything in a place", and the suite should pin every storage path it writes to.
