@@ -65,7 +65,7 @@ export function chunkWords(text: string, perChunk = WORDS_PER_CHUNK): string[] {
   return chunks;
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const timer = setTimeout(resolve, ms);

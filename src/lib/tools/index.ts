@@ -1,5 +1,5 @@
 import { tool } from "ai";
-import { addVersion, createArtifact, getArtifact, type ArtifactDto, type ArtifactKind } from "@/lib/artifacts";
+import type { ArtifactDto, ArtifactKind, ArtifactStore } from "@/lib/artifacts";
 import { normalizeLanguage } from "@/lib/code-languages";
 import { DiagramSyntaxError, parseSource } from "@/lib/diagram-formats";
 import { normalizeGraph } from "@/lib/diagram-formats/graph";
@@ -59,8 +59,13 @@ export function diagramContent(input: {
   }
 }
 
-async function loadOwned(conversationId: string, artifactId: string, kinds: ArtifactKind[]): Promise<ArtifactDto> {
-  const artifact = await getArtifact(artifactId);
+async function loadOwned(
+  store: ArtifactStore,
+  conversationId: string,
+  artifactId: string,
+  kinds: ArtifactKind[],
+): Promise<ArtifactDto> {
+  const artifact = await store.getArtifact(artifactId);
   if (!artifact || artifact.conversationId !== conversationId || !kinds.includes(artifact.kind)) {
     throw new ToolError(`No ${kinds.join(" or ")} with id ${artifactId} in this conversation.`);
   }
@@ -73,13 +78,13 @@ function current(artifact: ArtifactDto): string {
 }
 
 /** The chat agent's tools, bound to one conversation. */
-export function chatTools(conversationId: string) {
+export function chatTools(store: ArtifactStore, conversationId: string) {
   return {
     create_document: tool({
       description: "Create a new Markdown document artifact and open it in the canvas.",
       inputSchema: createDocumentInput,
       execute: async ({ title, markdown }): Promise<CreateDocumentOutput> => {
-        const { id, versionNo } = await createArtifact({
+        const { id, versionNo } = await store.createArtifact({
           conversationId,
           kind: "document",
           title,
@@ -95,7 +100,7 @@ export function chatTools(conversationId: string) {
       inputSchema: createCodeInput,
       execute: async ({ title, language, code }): Promise<CreateCodeOutput> => {
         const lang = normalizeLanguage(language);
-        const { id, versionNo } = await createArtifact({
+        const { id, versionNo } = await store.createArtifact({
           conversationId,
           kind: "code",
           title,
@@ -112,9 +117,9 @@ export function chatTools(conversationId: string) {
         "Edit an existing document or code artifact with exact find/replace pairs. The whole call fails if any find text is not found exactly once.",
       inputSchema: editDocumentInput,
       execute: async ({ artifact_id, edits }): Promise<EditOutput> => {
-        const artifact = await loadOwned(conversationId, artifact_id, ["document", "code"]);
+        const artifact = await loadOwned(store, conversationId, artifact_id, ["document", "code"]);
         const next = applyEdits(current(artifact), edits);
-        const version = await addVersion(artifact.id, next, "ai");
+        const version = await store.addVersion(artifact.id, next, "ai");
         return { artifactId: artifact.id, versionNo: version.versionNo };
       },
     }),
@@ -126,7 +131,7 @@ export function chatTools(conversationId: string) {
       execute: async (input): Promise<CreateDiagramOutput> => {
         const content = diagramContent(input);
         // Version 1 is saved by the browser after converting (docs/DECISIONS.md #2).
-        const { id } = await createArtifact({
+        const { id } = await store.createArtifact({
           conversationId,
           kind: "diagram",
           title: input.title,
@@ -142,9 +147,9 @@ export function chatTools(conversationId: string) {
         "Change an existing diagram with add/remove/relabel/restyle operations that reference element ids from the element list. Never redraw the whole diagram.",
       inputSchema: updateDiagramInput,
       execute: async ({ artifact_id, operations }): Promise<EditOutput> => {
-        const artifact = await loadOwned(conversationId, artifact_id, ["diagram"]);
+        const artifact = await loadOwned(store, conversationId, artifact_id, ["diagram"]);
         const next = applyDiagramOps(parseScene(current(artifact)), operations);
-        const version = await addVersion(artifact.id, JSON.stringify(next), "ai");
+        const version = await store.addVersion(artifact.id, JSON.stringify(next), "ai");
         return { artifactId: artifact.id, versionNo: version.versionNo };
       },
     }),
@@ -155,16 +160,16 @@ export function chatTools(conversationId: string) {
  * The highlight-to-edit / quick-action tool, bound to one document and its selection
  * (null: the whole document). The model sends only the replacement text.
  */
-export function rewriteTools(artifactId: string, selection: string | null) {
+export function rewriteTools(store: ArtifactStore, artifactId: string, selection: string | null) {
   return {
     rewrite_selection: tool({
       description: "Replace the selected passage (or the whole document, if nothing is selected) with rewritten text.",
       inputSchema: rewriteSelectionInput,
       execute: async ({ replacement }): Promise<EditOutput> => {
-        const artifact = await getArtifact(artifactId);
+        const artifact = await store.getArtifact(artifactId);
         if (!artifact || artifact.kind === "diagram") throw new ToolError("Document not found.");
         const next = selection === null ? replacement : rewriteSelection(current(artifact), selection, replacement);
-        const version = await addVersion(artifactId, next, "ai");
+        const version = await store.addVersion(artifactId, next, "ai");
         return { artifactId, versionNo: version.versionNo };
       },
     }),
@@ -190,7 +195,7 @@ export function checkSelectionScope(operations: DiagramOperation[], selectedIds:
 }
 
 /** update_diagram restricted to the user's selection, for "Ask AI" on selected shapes. */
-export function diagramSelectionTools(artifactId: string, selectedIds: string[]) {
+export function diagramSelectionTools(store: ArtifactStore, artifactId: string, selectedIds: string[]) {
   return {
     update_diagram: tool({
       description:
@@ -199,10 +204,10 @@ export function diagramSelectionTools(artifactId: string, selectedIds: string[])
       execute: async ({ artifact_id, operations }): Promise<EditOutput> => {
         if (artifact_id !== artifactId) throw new ToolError(`Use artifact_id ${artifactId}.`);
         checkSelectionScope(operations, selectedIds);
-        const artifact = await getArtifact(artifactId);
+        const artifact = await store.getArtifact(artifactId);
         if (!artifact || artifact.kind !== "diagram") throw new ToolError("Diagram not found.");
         const next = applyDiagramOps(parseScene(current(artifact)), operations);
-        const version = await addVersion(artifactId, JSON.stringify(next), "ai");
+        const version = await store.addVersion(artifactId, JSON.stringify(next), "ai");
         return { artifactId, versionNo: version.versionNo };
       },
     }),

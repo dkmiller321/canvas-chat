@@ -1,18 +1,14 @@
-import { generateText, stepCountIs } from "ai";
+import { generateText } from "ai";
 import { z } from "zod";
-import { getArtifact } from "@/lib/artifacts";
+import { dbArtifacts, getArtifact } from "@/lib/artifacts";
 import { env } from "@/lib/env";
 import { explainCallError, withDeadline } from "@/lib/llm/call-limits";
+import { REWRITE_DEADLINE_MS as DEADLINE_MS, rewriteCall } from "@/lib/llm/calls";
 import { getModel } from "@/lib/llm/provider";
-import { CODE_REWRITE_INSTRUCTIONS, REWRITE_INSTRUCTIONS, buildRewriteMessage } from "@/lib/llm/rewrite-prompt";
 import { getSettings } from "@/lib/settings";
-import { rewriteTools } from "@/lib/tools";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
-
-/** A rewrite may return a whole long document, so it gets longer than a shape edit. */
-const DEADLINE_MS = 110_000;
 
 const body = z.object({
   instruction: z.string().trim().min(1).max(2000),
@@ -40,21 +36,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const settings = await getSettings();
   const modelId =
     mode === "quick" ? settings.taskModel : env().allowedModels.includes(model) ? model : settings.defaultModel;
-  const document = artifact.currentVersion.content;
 
   const result = await generateText({
     model: getModel(modelId),
-    instructions: artifact.kind === "code" ? CODE_REWRITE_INSTRUCTIONS : REWRITE_INSTRUCTIONS,
-    prompt: buildRewriteMessage({
-      artifactId: artifact.id,
-      instruction,
-      selectedText: selectedText ?? document,
-      document,
-    }),
-    tools: rewriteTools(artifact.id, selectedText),
-    toolChoice: { type: "tool", toolName: "rewrite_selection" },
-    // One retry: a tool error (e.g. out of the selection's scope) goes back to the model, as in chat.
-    stopWhen: [stepCountIs(2), ({ steps }) => (steps.at(-1)?.toolResults.length ?? 0) > 0],
+    ...rewriteCall(
+      dbArtifacts,
+      { id: artifact.id, kind: artifact.kind, content: artifact.currentVersion.content },
+      { instruction, selectedText },
+    ),
     abortSignal: withDeadline(req.signal, DEADLINE_MS),
   }).catch((error: unknown) => {
     const message = explainCallError(error, DEADLINE_MS);

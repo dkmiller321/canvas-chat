@@ -1,19 +1,14 @@
-import { generateText, stepCountIs } from "ai";
+import { generateText } from "ai";
 import { z } from "zod";
-import { getArtifact } from "@/lib/artifacts";
+import { dbArtifacts, getArtifact } from "@/lib/artifacts";
 import { env } from "@/lib/env";
 import { explainCallError, withDeadline } from "@/lib/llm/call-limits";
+import { DIAGRAM_REWRITE_DEADLINE_MS as DEADLINE_MS, diagramRewriteCall } from "@/lib/llm/calls";
 import { getModel } from "@/lib/llm/provider";
-import { DIAGRAM_REWRITE_INSTRUCTIONS, buildDiagramRewriteMessage } from "@/lib/llm/rewrite-prompt";
 import { getSettings } from "@/lib/settings";
-import { diagramSelectionTools } from "@/lib/tools";
-import { parseScene, summarizeScene } from "@/lib/tools/scene";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
-
-/** Shape edits are small: a minute and a short reply are plenty. */
-const DEADLINE_MS = 60_000;
 
 const body = z.object({
   selectedIds: z.array(z.string().min(1)).min(1).max(200),
@@ -37,19 +32,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const modelId = env().allowedModels.includes(model) ? model : (await getSettings()).defaultModel;
 
   const result = await generateText({
-    maxOutputTokens: 4000,
     model: getModel(modelId),
-    instructions: DIAGRAM_REWRITE_INSTRUCTIONS,
-    prompt: buildDiagramRewriteMessage({
-      artifactId: artifact.id,
-      instruction,
-      selectedIds,
-      elements: summarizeScene(parseScene(artifact.currentVersion.content)),
-    }),
-    tools: diagramSelectionTools(artifact.id, selectedIds),
-    toolChoice: { type: "tool", toolName: "update_diagram" },
-    // One retry: a tool error (e.g. out of the selection's scope) goes back to the model, as in chat.
-    stopWhen: [stepCountIs(2), ({ steps }) => (steps.at(-1)?.toolResults.length ?? 0) > 0],
+    ...diagramRewriteCall(
+      dbArtifacts,
+      { id: artifact.id, content: artifact.currentVersion.content },
+      { instruction, selectedIds },
+    ),
     abortSignal: withDeadline(req.signal, DEADLINE_MS),
   }).catch((error: unknown) => {
     const message = explainCallError(error, DEADLINE_MS);

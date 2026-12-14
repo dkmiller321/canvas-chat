@@ -17,4 +17,12 @@ export default async function globalSetup(config: FullConfig) {
   await warm("/api/artifacts/00000000-0000-0000-0000-000000000000/versions");
   await warm("/api/chat", { method: "POST", body: "{}" });
   await warm("/api/settings");
+  await warm("/api/evals/suite");
+  await warm("/api/evals/models?id=mock/alpha");
+  await warm("/api/evals/estimate", { method: "POST", body: "{}" });
+  await warm("/api/evals/runs");
+  await warm("/api/evals/runs", { method: "POST", body: "{}" });
+  await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000");
+  await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000/results");
+  await warm("/api/evals/runs/00000000-0000-0000-0000-000000000000/cancel", { method: "POST" });
 }

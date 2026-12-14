@@ -5,21 +5,19 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
-  stepCountIs,
   streamText,
   validateUIMessages,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
+import { dbArtifacts } from "@/lib/artifacts";
 import { saveMessage, setGeneratedTitle, syncMessages, upsertConversation } from "@/lib/conversations";
 import { env } from "@/lib/env";
-import { loadArtifactContext } from "@/lib/llm/artifact-context";
-import { buildInstructions } from "@/lib/llm/context";
+import { chatCall } from "@/lib/llm/calls";
 import { generateTitle } from "@/lib/llm/generate-title";
 import { getModel } from "@/lib/llm/provider";
 import { DEFAULT_TITLE } from "@/lib/llm/title";
 import { getSettings } from "@/lib/settings";
-import { chatTools } from "@/lib/tools";
 import { ToolError } from "@/lib/tools/document";
 
 export const dynamic = "force-dynamic";
@@ -59,10 +57,8 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model: getModel(model),
-    instructions: buildInstructions(await loadArtifactContext(id, openArtifactId ?? null)),
+    ...(await chatCall(dbArtifacts, id, openArtifactId ?? null)),
     messages: await convertToModelMessages(messages),
-    tools: chatTools(id),
-    stopWhen: stepCountIs(5),
     abortSignal: req.signal,
   });
 

@@ -19,6 +19,17 @@ export type ArtifactSummary = { id: string; kind: ArtifactKind; title: string; v
 
 export class VersionConflictError extends Error {}
 
+/**
+ * What the agent tools need from artifact storage. The app passes `dbArtifacts`;
+ * an eval run passes an in-memory store, so it never touches the user's data (PRD M3).
+ */
+export type ArtifactStore = {
+  getArtifact(id: string): Promise<ArtifactDto | null>;
+  listArtifactSummaries(conversationId: string): Promise<ArtifactSummary[]>;
+  createArtifact(input: NewArtifact): Promise<{ id: string; versionNo: number }>;
+  addVersion(artifactId: string, content: string, author: Author): Promise<VersionDto>;
+};
+
 const toVersionDto = (v: typeof artifactVersions.$inferSelect): VersionDto => ({
   versionNo: v.versionNo,
   author: v.author,
@@ -63,15 +74,17 @@ export async function listArtifactSummaries(conversationId: string): Promise<Art
   return rows.map((r) => ({ ...r, version: r.version ?? 0 }));
 }
 
-/** New artifact. `content` null leaves it without versions (a diagram awaiting Mermaid conversion). */
-export async function createArtifact(input: {
+export type NewArtifact = {
   conversationId: string;
   kind: ArtifactKind;
   title: string;
   content: string | null;
   author: Author;
   language?: string | null;
-}): Promise<{ id: string; versionNo: number }> {
+};
+
+/** New artifact. `content` null leaves it without versions (a diagram awaiting Mermaid conversion). */
+export async function createArtifact(input: NewArtifact): Promise<{ id: string; versionNo: number }> {
   const [artifact] = await db
     .insert(artifacts)
     .values({
@@ -172,3 +185,5 @@ export async function latestArtifactOfKind(conversationId: string, kind: Artifac
     .limit(1);
   return row?.id ?? null;
 }
+
+export const dbArtifacts: ArtifactStore = { getArtifact, listArtifactSummaries, createArtifact, addVersion };

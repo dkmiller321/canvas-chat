@@ -489,3 +489,35 @@ Fix: the re-measure waits until no gesture is under way (`isMidGesture` in `src/
 - `pnpm test:e2e` (dev server, mock model, throwaway Postgres on port 5439): **52 passed / 0 failed**.
 
 How the suite is run from now on: against a throwaway Postgres (`docker run … -p 127.0.0.1:5439:5432 postgres:16-alpine`) with `DATABASE_URL` and the mock model ids set in the environment, so the reset route never touches the owner's chats.
+
+## Stage 17 — Eval engine and suite (2026-12-13)
+
+Contract first: PRD Addendum C and E2E_TESTS §6 (E2E-53–66, scripts S30–S36) were committed before any of this code (`5f66b53`).
+
+What was built: the suite (42 cases in ten groups, `SUITE_VERSION` 1), the checks, an in-memory artifact store, the attempt runner on the live call builders (`src/lib/llm/calls.ts`), the run manager, the `eval_runs` and `eval_results` tables (migration `0002_eval_runs`), the model list, the estimate and the seven `/api/evals` routes.
+
+- `pnpm typecheck && pnpm test`: pass, **268/268** in 30 files (149 before). New tests:
+  - `suite.test.ts` (22): every case's reference answer passes on its first call when run through the real tools, with the database module mocked to throw on any use; scripts S31–S36 give the outcomes of §6.4; a cancelled attempt is "not run".
+  - `checks.test.ts` (27): each check accepts a good answer and rejects the bad one it exists for, including the Sep 25 failures (whole document returned for a passage, markup leak, redrawn diagram, whole-diagram preset on a selection).
+  - `attempt.test.ts` (45): for all 42 cases, the call a run builds has the same instructions, context, tool definitions, tool choice, retry limit and deadline as the live feature (M2).
+  - `estimate.test.ts` (9), `summary.test.ts` (4), `models.test.ts` (9), `memory-store.test.ts` (4), `runs.test.ts` (1: the statement that marks runs as interrupted at server start).
+- `pnpm format:check`: pass.
+- `pnpm test:e2e --grep @stage17` (dev server, mock model, throwaway Postgres on port 5439): **6/6 pass**.
+- `pnpm test:e2e --grep-invert @stage18`, same setup: **58 passed / 0 failed** (3.0 min). These are all 52 earlier scenarios plus the six new ones, so the move of the tools onto an artifact store changed nothing a user can see.
+- MCP walkthrough (`playwright-headless`, `fetch` from a page of the app, as §6.1 says):
+  - E2E-53: version 1, ten groups in order, 42 cases, unique ids, `quick-actions` and `title` are `task`. Cases expose only `id` and `request`. Pass.
+  - E2E-54: sent the two chat messages in the UI, then ran `mock/alpha`. `done` in 5.3 s, 126/126 results, all `pass` at 1,000/200 tokens and $0.002, summary cost $0.252, median 111 ms. Still one conversation; the document and the diagram are still at version 1. Pass.
+  - E2E-55: `mock/alpha` + `mock/beta`, 2 attempts. S31 pass with `firstTry` false (2 calls); S32 fail `edit-applies` after 5 calls; S33 fail `diagram-valid` ("line 2: expected a node after the arrow"); S34 fail `inside-selection`; S35 fail `no-tool-call`; S36 not run ("The provider's rate limit was reached, also on a retry."). The other 72 `mock/beta` results pass first try. Summary: `edit-document` 8 passed, 2 failed, 6 first try; `title` 6 passed, 2 not run. Pass.
+  - E2E-56: model answers as specified (`mock/missing` is 404). Estimate: 16 calls and $0.064 per model. All eight refused requests return 400, and no run was stored. Pass.
+  - E2E-57: `capped` after 2.1 s, recorded cost $2.00, 8 pass, 118 not run ("The spending cap was reached."). Pass.
+  - E2E-58: second start 409; delete of the active run 409; cancel 200; `cancelled`, 42/42 recorded; a new run starts with 201. Pass.
+- Restart check (PRD "Cost and limits"; not an E2E scenario): started an 84-call `mock/gamma` run, killed the server process with 48 results stored, and confirmed in Postgres that the run was still `running`. After `pnpm dev` started again the run was `interrupted` with a finish time and its 48 results; a new run started (201) and the interrupted one could be deleted (204).
+
+What surprised me:
+1. **Cancel looked slow on the first try.** The walkthrough's first cancel took 1.1 s and let four more calls finish. That was `next dev` compiling the cancel route on its first hit. Repeated: 38 ms, and the four calls in flight were aborted and recorded as not run.
+2. **Stopping the background shell does not stop `next dev` on Windows.** The server kept running the eval and holding port 3000 until its `node.exe` was stopped by process id.
+3. **The mock's estimate ($0.80 for the full suite) is three times its recorded cost ($0.25).** The estimate allows 1,000 output tokens a call and the mock reports 200. The spec only needs it between $0.01 and $2.
+
+Known limits:
+- The real model is untested until SMOKE-5 runs in final acceptance.
+- An interrupted run has no rows for the attempts it never reached, so its counts add up to less than cases × attempts.

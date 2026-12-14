@@ -173,3 +173,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 45. **[process] "It looks cut off" needs a measurement, not a guess.** Four rebuilds fixed real races, but the actual cause was Excalidraw's floating toolbars over a correctly fitted canvas. Sampling `appState` through the test hook found it in one step.
     - *Kit change:* when a visual bug survives one fix, measure state (test hook, DOM rects) before changing code again.
+
+### 2026-12-13 · v1.3 evals (stage 17)
+
+46. **[process] A test suite that wipes the developer's database stops being run.** The E2E reset route truncates every table, so after the owner had real chats the suite was skipped (VERIFICATION, Sep 25), and a regression from that day's last commit sat unnoticed for weeks.
+    - *Kit change:* the kit's Playwright config should start the app on its own throwaway database (a second Compose service or a `canvas_e2e` database), never on `DATABASE_URL` from `.env`. Then the suite is always safe to run.
+
+47. **[process] One CI retry hid a test that failed half the time.** E2E-19 and E2E-22 failed 5 of 10 runs locally but passed CI on the retry.
+    - *Kit change:* run CI with `--fail-on-flaky-tests`, or with no retries, so a flaky test is a failure.
+
+48. **[process] A reference answer per case made the suite testable before any UI existed.** Each case carries a known-good reply. One unit test runs every reference answer through the real tools and expects a pass; another gives every check a bad answer and expects its failure. All six stage 17 E2E specs then passed on their first run.
+    - *Kit change:* when a PRD has code-graded checks or validators, require both tests for each: a known-good input passes and a known-bad input fails.
+
+49. **[stack] Tools that take their storage as a parameter were cheap to sandbox.** Moving the agent tools from direct database calls to an `ArtifactStore` argument touched seven files, and the 52 existing E2E specs guarded it.
+    - *Kit change:* add to the CLAUDE.md conventions: "Agent tools receive their store as an argument; they never import the database."
+
+50. **[stack] On Windows, stopping a background shell leaves `next dev` running.** The Node child kept port 3000 and kept working.
+    - *Kit change:* note in CLAUDE.md: "after stopping the dev server, check the port and stop the `node` process that owns it."
