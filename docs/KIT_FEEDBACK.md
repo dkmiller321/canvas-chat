@@ -200,3 +200,14 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
     - *Kit change:* in the MCP walkthrough step, say: "if a walkthrough result disagrees with a passing spec, check the script first: prefer auto-waiting locators, never `all()` straight after navigation."
 
 53. **[process] Screenshot review again found what the specs could not** (4 of the 6 defects): a full progress bar after a cancel, misaligned rows, an unthemed native control, and a missing "after a retry" count. See #37.
+
+### 2026-12-13 · v1.3 final acceptance
+
+54. **[kit] Nothing in the kit asks for the PRD's success metrics to be measured.** Addendum C lists five. The acceptance steps in CLAUDE.md cover tests and walkthroughs only, so the metrics were measured only because I re-read the PRD. Measuring them found a check that failed a good answer, and two metrics that were not met.
+    - *Kit change:* add a final-acceptance step: "Measure every success metric in the PRD and record the number, met or not." Write metrics so that one command or one run can measure them.
+
+55. **[process] One real run of the new feature found three things the mock suite could not.** A check that failed a sensible edit, a failure message that said "4 before, 4 after", and model faults that arrive as provider errors. SMOKE-5 runs only four calls and would have found none of them. See #42.
+    - *Kit change:* for a feature that judges model output, the smoke scenario should run the whole feature once on a cheap model under a spending cap, and the step should say "read every failure reason".
+
+56. **[env] `docker compose -p <name>` with an override file gave a clean acceptance stack beside the owner's real one.** A second project name gets its own containers, network and volume, so `down -v` cannot touch the owner's data.
+    - *Kit change:* write the final-acceptance command this way in CLAUDE.md, with the mock-model override file in the repo. See #46.

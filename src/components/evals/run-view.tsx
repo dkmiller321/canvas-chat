@@ -3,7 +3,7 @@
 import { Check, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { compareLine, formatCost, formatSeconds, ranOf, totalsOf } from "@/lib/evals/compare";
+import { compareLine, formatCap, formatCost, formatSeconds, ranOf, totalsOf } from "@/lib/evals/compare";
 import type { RunDto } from "@/lib/evals/runs";
 import type { SuiteOutline } from "@/lib/evals/suite";
 import type { GroupSummary } from "@/lib/evals/summary";
@@ -61,7 +61,7 @@ export function RunView({ run, suite, onCancel }: Props) {
         )}
         <p className="ml-auto text-xs text-muted-foreground">
           Suite version {run.suiteVersion} · {run.attemptsPerCase} {run.attemptsPerCase === 1 ? "attempt" : "attempts"}{" "}
-          per case · cap {formatCost(run.costCap)}
+          per case · cap {formatCap(run.costCap)}
         </p>
       </div>
       {run.suiteVersion !== suite.version && (

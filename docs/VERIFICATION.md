@@ -555,3 +555,64 @@ What surprised me:
 Known limits:
 - The real model is untested until SMOKE-5 runs in final acceptance.
 - Opening a cell loads every attempt of the run, transcripts included. That is fine at the run sizes the page allows (at most 4 models × 42 cases × 10 attempts).
+
+## v1.3 final acceptance (2026-12-13)
+
+The owner's real stack holds saved chats, so the container under test ran as a second Compose project (`docker compose -p canvas-accept`, with an override file that sets the mock model) on its own volume. It was removed afterwards with `down -v`. The owner's volume `canvas-chat_pgdata` was not touched: 2 conversations, 4 messages, 3 artifacts and 12 versions before and after.
+
+| Step | Result |
+|---|---|
+| `pnpm format:check` / `pnpm typecheck` / `pnpm test` | clean / pass / **278 unit tests passed** in 31 files |
+| `pnpm test:e2e` (dev server, mock model, throwaway Postgres) | **66 passed / 0 failed** (3.5 min). Run before the three small fixes listed below. |
+| `docker compose -p canvas-accept … up -d --build`, then `/api/health` | 200 `{"status":"ok","db":"ok"}` on a fresh volume; migration `0002_eval_runs` applied |
+| `BASE_URL=http://127.0.0.1:3000 pnpm test:e2e` (container) | **66 passed / 0 failed** (2.8 min). Rebuilt from the final code and run again: **66 passed / 0 failed** (3.1 min). |
+| MCP walkthrough on the container | **E2E-53 … E2E-66: 14 pass / 0 fail** (details below), plus a spot check of the older flows: chat reply, document, diagram, and a PDF export (200, `%PDF-`, 15.4 KB) |
+| `RUN_SMOKE=1 MOCK_LLM=0 pnpm test:e2e --grep @smoke` (real model) | **5 passed / 0 failed** (25 s), including SMOKE-5, the eval run |
+
+**MCP walkthrough on the container**
+
+- E2E-53: suite version 1, ten groups in order, 42 cases, each exposing only `id` and `request`. Pass.
+- E2E-54: after a chat that made a document and a diagram in the UI, a run of `mock/alpha` finished in 3.4 s with 126 of 126 passes at 1,000/200 tokens and $0.002 each. Still one conversation; document and diagram still at version 1. Pass.
+- E2E-55: `mock/beta` with 2 attempts: the six scripted outcomes and nothing else (retried edit passes with `firstTry` false; `edit-applies`, `diagram-valid`, `inside-selection` and `no-tool-call` fails; the rate-limited title case not run). Pass.
+- E2E-56: model answers (200 with price, 404 for an unknown id), the estimate (16 calls each), eight refused requests with 400, no run stored. Pass.
+- E2E-57: `mock/gamma` stopped as `capped` at $2.00 after 8 attempts; 118 not run, "The spending cap was reached." Pass.
+- E2E-58: second start 409, delete of the active run 409, cancel 200 in 0.3 s, then a new run 201 and the delete 204. Pass.
+- E2E-59 to E2E-66: the same results as in the stage 18 walkthrough above, on the production build. Cancel took 0.1 s; the cancelled run read "12 of 84 attempts ran · 72 not run". Pass.
+
+**Real-model runs of the feature** (dev server, throwaway database, the owner's key; about 5 cents in total)
+
+| Run | Result | Time | Cost (estimate) |
+|---|---|---|---|
+| `inclusionai/ling-3.0-flash-vl`, 1 attempt | 42 of 42 passed, one after a retry | 33 s | $0.005 ($0.011) |
+| The same against `meta-llama/llama-3.1-8b-instruct`, 1 attempt | 42 of 42 against 25 of 41 (16 failed, 1 not run) | 51 s | $0.004 and $0.018 ($0.011 and $0.007) |
+| `inclusionai/ling-3.0-flash-vl`, default settings | 123 of 126 passed | 99 s | $0.013 ($0.034) |
+| The same again | 120 of 125 passed, 1 not run | 111 s | $0.012 ($0.034) |
+
+The failure reasons read as intended, for example "The model called create_document instead of answering in the chat", "Not connected: Dog → Animal, Cat → Animal" and "The label is "Login", not "Sign in"". The small model's id was checked against OpenRouter's public list (tool calling and price found; an invented id was refused; a model without tool calling was reported as such).
+
+**PRD success metrics (Addendum C)**
+
+| Metric | Target | Measured | Met |
+|---|---|---|---|
+| Time to a finished comparison of two models | Under 15 minutes | 51 s for two models at one attempt per case. One model at the default three attempts took 99 to 111 s, so two should take under 4 minutes (not measured). | Yes |
+| Rows a run writes to the user's tables | 0 | 0 (E2E-54, on the container) | Yes |
+| Agreement with hands-on experience | "Edit selected shapes" clearly below the model's other groups | 11 of 12 in both default runs. It is the lowest group, but only one attempt below the others (93–100%). | **No** |
+| Repeatability | Two default runs within 10 points | 97.6% and 96.0%: 1.6 points | Yes |
+| Estimate accuracy | Recorded cost at most twice the estimate | 0.3 to 0.4 times the estimate for the model that passes. **2.6 times** for the small model. | **Partly** |
+
+**Fixed during acceptance** (each found by the real-model runs; unit tests added)
+
+1. `edit-document/change-date` failed an edit that also moved the packing and unpacking dates by a week. That is a fair reading of the request, so those two lines may now change (DECISIONS #39).
+2. The `headings-survive` reason said "The headings changed: 4 before, 4 after" when a model turned `##` headings into `#`. It now says the levels changed, and shows them.
+3. A cap of $0.25 was shown as "$0.250".
+
+**Skipped tests:** none. Smoke ran with the real key.
+
+**Known issues**
+
+1. **A model's malformed tool call can count as "not run", not as a fail.** When the provider rejects the call (HTTP 400 from Groq) or the reply has no tool call where one is required, the app sees a provider error, and the PRD counts provider errors as not run. Both real cases show the provider's message. The pass rate leaves them out, which flatters the model slightly (25 of 41 where 25 of 42 is closer to the truth). Changing this changes the PRD's scoring rule (DECISIONS #40).
+2. **The estimate is too low for a model that fails often.** A failing attempt retries, up to five calls in a chat case, and each call re-sends a longer conversation. The estimate assumes one call per attempt and says so on the page. The spending cap still holds: it is checked before every attempt.
+3. **The estimate is two to three times too high for a model that passes**, because it allows 1,000 output tokens per call and most replies are far shorter.
+4. **The suite did not reproduce the September finding** that this model is weak at editing selected shapes. Either the fixes made since then removed the weakness, or four cases are too few to show it.
+5. In both default runs the same two cases failed on attempt 3 and passed on attempts 1 and 2. The app sends the same call each time (no seed, no per-attempt setting), so the difference is on the provider's side. Not investigated.
+6. A run's progress is polled, not streamed, and a run does not survive a server restart (it is marked `interrupted`, as the PRD specifies).

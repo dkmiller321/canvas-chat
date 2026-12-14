@@ -183,6 +183,9 @@ const editDocument: EvalCase[] = [
       restUnchanged(OFFICE_MOVE, [
         "This plan covers the move of the Leeds office to the new building on March 14.",
         "| Move day | March 14 |",
+        // Moving the steps around move day by the same week is a fair reading of "update the plan".
+        "| Pack shared areas | March 12 |",
+        "| Unpack and test | March 15 |",
       ]),
     ],
     reference: edit([

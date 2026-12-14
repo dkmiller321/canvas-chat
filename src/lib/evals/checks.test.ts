@@ -149,7 +149,7 @@ describe("rewrites", () => {
     const doc = "# A\n\ntext\n\n## B\n\ntext\n";
     expect(headingsSurvive(doc).test(after("# Un\n\ntexto\n\n## Dos\n\ntexto\n"))).toBeNull();
     expect(headingsSurvive(doc).test(after("# A\n\ntext and more text\n"))).toContain("2 before, 1 after");
-    expect(headingsSurvive(doc).test(after("## A\n\ntext\n\n## B\n"))).not.toBeNull();
+    expect(headingsSurvive(doc).test(after("## A\n\ntext\n\n## B\n"))).toContain('"# ##" before, "## ##" after');
   });
 
   it("measure shorter and longer by word count", () => {

@@ -62,6 +62,11 @@ mindmap
       Markdown, PDF, DOCX
       PNG, SVG, .excalidraw
       Source files
+    Evals
+      Compare up to four models
+      42 built-in cases
+      Pass rate, time and cost
+      Spending cap
 ```
 
 | Area | What you get | Status |
@@ -85,6 +90,8 @@ mindmap
 | | `.excalidraw` import and a persisted shape library | ✅ |
 | **Versions** | Every AI or user change is a version: step through them, diff against the previous version, restore, or branch into a new artifact | ✅ |
 | **Export** | Documents: Markdown, PDF, DOCX (with diagrams rendered in). Code: source file. Diagrams: PNG (optionally transparent), SVG (optionally dark), `.excalidraw` | ✅ |
+| **Evals** | Test a model on the app's own tasks before you switch to it: 42 built-in cases in ten task groups, up to four models side by side, with pass rate, time and cost for each | ✅ |
+| | A cost estimate before the run and a spending cap during it. Open any attempt to see what the model sent and which check it failed | ✅ |
 | **Planned** | User-defined custom quick actions | 🔜 |
 
 ---
@@ -184,6 +191,12 @@ Supported syntax for each language is listed in [`docs/DECISIONS.md`](docs/DECIS
   </tr>
 </table>
 
+### Evals
+
+![The Evals page comparing two models across the ten task groups, with one failed attempt opened](docs/images/evals.png)
+
+**Should you switch models?** Pick up to four, and Canvas Chat runs each through the same prompts and tools it uses in real chats: creating and editing documents, code and diagrams, rewriting a selection, quick actions and titles. Each cell is a pass count you can open to read the model's tool calls. Runs use built-in documents and diagrams, so nothing from your chats is sent or changed. The screenshot is a real run: 84 model calls, 51 seconds, about two cents.
+
 ---
 
 ## Quick start
@@ -257,7 +270,7 @@ flowchart LR
 | Editors | Tiptap v3, CodeMirror 6, Excalidraw 0.18 |
 | AI | Vercel AI SDK, OpenRouter provider, scripted mock model |
 | Data | Postgres 16, Drizzle ORM |
-| Tests | Vitest (146 unit tests), Playwright (52 E2E specs) |
+| Tests | Vitest (276 unit tests), Playwright (66 E2E specs) |
 
 ---
 
@@ -269,6 +282,8 @@ pnpm test:e2e                                       # E2E against pnpm dev with 
 BASE_URL=http://127.0.0.1:3000 pnpm test:e2e        # E2E against the Compose stack (MOCK_LLM=1 in .env)
 RUN_SMOKE=1 pnpm test:e2e --grep @smoke             # real model; needs OPENROUTER_API_KEY and MOCK_LLM=0
 ```
+
+> **The E2E suite empties the database it runs against** (every chat, artifact and eval run). Point it at a throwaway database, not the one that holds your chats.
 
 The E2E suite runs against the deterministic mock model, so it is fast and needs no network. Each spec maps to an acceptance criterion in [`docs/E2E_TESTS.md`](docs/E2E_TESTS.md).
 

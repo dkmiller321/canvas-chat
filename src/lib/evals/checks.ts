@@ -222,14 +222,17 @@ export const noMarkupLeak: Check = content("no-markup-leak", (after) => {
 export function headingsSurvive(before: string): Check {
   const levels = (markdown: string) =>
     headings(markdown)
-      .map((h) => h.match(/^#+/)?.[0].length)
+      .map((h) => h.match(/^#+/)?.[0])
       .join(" ");
   const expected = levels(before);
-  return content("headings-survive", (after) =>
-    levels(after) === expected
-      ? null
-      : `The headings changed: ${headings(before).length} before, ${headings(after).length} after.`,
-  );
+  const count = headings(before).length;
+  return content("headings-survive", (after) => {
+    if (levels(after) === expected) return null;
+    const found = headings(after).length;
+    return found === count
+      ? `The heading levels changed: "${expected}" before, "${levels(after)}" after.`
+      : `The headings changed: ${count} before, ${found} after.`;
+  });
 }
 
 /** The word count moved by at least `by` (0.2 = 20%) in the direction asked for. */

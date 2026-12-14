@@ -24,6 +24,11 @@ export function formatCost(dollars: number): string {
   return `$${dollars.toFixed(dollars < 1 ? 3 : 2)}`;
 }
 
+/** A cap, as the user typed it: two decimals, and more only if they gave more. */
+export function formatCap(dollars: number): string {
+  return `$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+}
+
 export function formatSeconds(ms: number): string {
   return `${ms < 10_000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)} s`;
 }

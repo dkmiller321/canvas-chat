@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEvalMockModel } from "@/lib/llm/eval-mock";
 import { runAttempt } from "./attempt";
-import { GROUP_IDS, groupOfCase, type GroupId } from "./case";
+import { EVAL_ARTIFACT_ID, GROUP_IDS, groupOfCase, type GroupId } from "./case";
 import { SUITE, groupsFor } from "./suite";
 
 // A run must never reach the database (PRD M3): any use of it fails these tests.
@@ -67,6 +67,30 @@ describe("reference answers (S30)", () => {
       });
     });
   }
+});
+
+describe("answers a real model gave", () => {
+  it("accepts an edit that moves the neighbouring dates along with move day", async () => {
+    // inclusionai/ling-3.0-flash-vl, 2026-12-13: failed rest-unchanged, though the edit is a sensible one.
+    const group = SUITE.find((g) => g.id === "edit-document")!;
+    const index = group.cases.findIndex((c) => c.id === "edit-document/change-date");
+    const reference = {
+      tool: "edit_document",
+      input: {
+        artifact_id: EVAL_ARTIFACT_ID,
+        edits: [
+          { find: "the new building on March 14", replace: "the new building on March 21" },
+          {
+            find: "| Pack shared areas | March 12 |\n| Move day | March 14 |\n| Unpack and test | March 15 |",
+            replace: "| Pack shared areas | March 19 |\n| Move day | March 21 |\n| Unpack and test | March 22 |",
+          },
+        ],
+      },
+    };
+    const model = createEvalMockModel("mock/alpha", { group: group.id, index, reference });
+    const r = await runAttempt(model, group, group.cases[index]!, never);
+    expect([r.outcome, r.failedCheck, r.reason]).toEqual(["pass", null, null]);
+  });
 });
 
 describe("mock/beta scripts", () => {

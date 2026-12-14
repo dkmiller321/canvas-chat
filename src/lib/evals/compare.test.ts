@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareLine, formatCost, formatSeconds, totalsOf, type Totals } from "./compare";
+import { compareLine, formatCap, formatCost, formatSeconds, totalsOf, type Totals } from "./compare";
 
 const totals = (over: Partial<Totals> = {}): Totals => ({
   passed: 40,
@@ -64,6 +64,12 @@ describe("formatting", () => {
     expect(formatCost(0.252)).toBe("$0.252");
     expect(formatCost(2)).toBe("$2.00");
     expect(formatCost(12.345)).toBe("$12.35");
+  });
+
+  it("shows a cap as it was typed", () => {
+    expect(formatCap(2)).toBe("$2.00");
+    expect(formatCap(0.25)).toBe("$0.25");
+    expect(formatCap(0.005)).toBe("$0.005");
   });
 
   it("shows tenths of a second up to ten seconds", () => {
