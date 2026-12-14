@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createArtifact, getArtifact } from "@/lib/artifacts";
-import { upsertConversation } from "@/lib/conversations";
+import { upsertConversation } from "@/modules/chat/conversations";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";

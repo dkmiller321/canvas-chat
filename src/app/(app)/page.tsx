@@ -1,4 +1,4 @@
-import { NewChat } from "@/components/new-chat";
+import { NewChat } from "@/modules/chat/components/new-chat";
 import { env } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 

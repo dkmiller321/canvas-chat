@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ArtifactDto } from "@/lib/artifacts";
-import { applyDiagramOps } from "@/lib/tools/diagram";
-import type { DiagramOperation } from "@/lib/tools/schemas";
+import { applyDiagramOps } from "@/modules/diagrams/operations";
+import type { DiagramOperation } from "@/modules/diagrams/schemas";
 import type { Check, Outcome, Step } from "./case";
 import {
   applies,

@@ -11,6 +11,8 @@ export const evalsModule: Module = {
   id: evals.id,
   name: "Evals",
   routes: ["/evals", "/api/evals"],
+  // A case runs the live feature's own code (PRD M2).
+  uses: ["chat", "diagrams"],
   page: { href: "/evals", icon: FlaskConical },
   // An eval run lives in the server process, so one still marked as running was cut off.
   startup: async () => {

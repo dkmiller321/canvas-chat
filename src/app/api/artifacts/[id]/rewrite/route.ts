@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dbArtifacts, getArtifact } from "@/lib/artifacts";
 import { env } from "@/lib/env";
 import { explainCallError, withDeadline } from "@/lib/llm/call-limits";
-import { REWRITE_DEADLINE_MS as DEADLINE_MS, rewriteCall } from "@/lib/llm/calls";
+import { REWRITE_DEADLINE_MS as DEADLINE_MS, rewriteCall } from "@/modules/chat/llm/calls";
 import { getModel } from "@/lib/llm/provider";
 import { getSettings } from "@/lib/settings";
 

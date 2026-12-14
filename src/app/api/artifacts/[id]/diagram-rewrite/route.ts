@@ -3,9 +3,9 @@ import { z } from "zod";
 import { dbArtifacts, getArtifact } from "@/lib/artifacts";
 import { env } from "@/lib/env";
 import { explainCallError, withDeadline } from "@/lib/llm/call-limits";
-import { DIAGRAM_REWRITE_DEADLINE_MS as DEADLINE_MS, diagramRewriteCall } from "@/lib/llm/calls";
 import { getModel } from "@/lib/llm/provider";
 import { getSettings } from "@/lib/settings";
+import { DIAGRAM_REWRITE_DEADLINE_MS as DEADLINE_MS, diagramRewriteCall } from "@/modules/diagrams/rewrite";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { VersionConflictError, addVersion, getArtifact, listVersions } from "@/lib/artifacts";
-import { parseScene } from "@/lib/tools/scene";
+import { chatPartOf } from "@/modules";
 
 export const dynamic = "force-dynamic";
 
@@ -37,16 +37,13 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!parsed.success) return Response.json({ error: parsed.error.issues }, { status: 400 });
   const { content, author, baseVersionNo } = parsed.data;
 
-  if (author === "ai" && !(artifact.kind === "diagram" && baseVersionNo === 0)) {
+  // What may be saved depends on the kind, and the module that owns the kind says so (PRD MOD8).
+  const rules = chatPartOf(artifact.kind);
+  if (author === "ai" && !(rules?.firstVersionFromBrowser && baseVersionNo === 0)) {
     return Response.json({ error: "Only the first diagram conversion may be saved as the AI" }, { status: 403 });
   }
-  if (artifact.kind === "diagram") {
-    try {
-      parseScene(content);
-    } catch {
-      return Response.json({ error: "Content is not an Excalidraw scene" }, { status: 400 });
-    }
-  }
+  const problem = rules?.contentProblem?.(content);
+  if (problem) return Response.json({ error: problem }, { status: 400 });
 
   try {
     const version = await addVersion(artifact.id, content, author, { baseVersionNo });

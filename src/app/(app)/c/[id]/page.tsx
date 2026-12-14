@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ChatView } from "@/components/chat/chat-view";
-import { getConversation } from "@/lib/conversations";
+import { ChatView } from "@/modules/chat/components/chat/chat-view";
+import { getConversation } from "@/modules/chat/conversations";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { deleteConversation, getConversation, updateConversation } from "@/lib/conversations";
+import { deleteConversation, getConversation, updateConversation } from "@/modules/chat/conversations";
 
 export const dynamic = "force-dynamic";
 

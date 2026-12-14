@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getLibrary, saveLibrary } from "@/lib/library";
+import { getLibrary, saveLibrary } from "@/modules/diagrams/library";
 
 export const dynamic = "force-dynamic";
 

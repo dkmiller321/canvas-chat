@@ -1,4 +1,4 @@
-import { InvalidToolInputError } from "ai";
+import { InvalidToolInputError, stepCountIs, type StepResult, type ToolSet } from "ai";
 
 /**
  * Limits for one-shot model calls behind a button (quick actions, Ask AI). Found
@@ -19,3 +19,10 @@ export function explainCallError(error: unknown, ms: number): string | null {
   }
   return null;
 }
+
+/** True once the last step ran a tool without an error. */
+export const toolSucceeded = ({ steps }: { steps: StepResult<ToolSet>[] }) =>
+  (steps.at(-1)?.toolResults.length ?? 0) > 0;
+
+/** One retry: a tool error (e.g. out of the selection's scope) goes back to the model, as in chat. */
+export const oneRetry = [stepCountIs(2), toolSucceeded];

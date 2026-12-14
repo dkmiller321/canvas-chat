@@ -755,3 +755,36 @@ What surprised me:
 - The reason for a model that lacks shapes read "does not offer the aspect ratio 9:16, 16:9". It now reads "the aspect ratios 9:16 and 16:9", from one function used by the real checks and the mock.
 
 **Surprises.** None in the specs: all three passed on the first run. The lists are loaded only when "Change" is opened, so the page itself never waits on the provider.
+
+## Stage 23 — Chat and Diagrams split (2026-12-14)
+
+**Built.** Chat and Diagrams are separate modules in code (MOD8). 79 files moved into `src/modules/chat/` and `src/modules/diagrams/`. The module list is now Chat, Diagrams, Evals, Video. Diagrams declares the diagram tools, the `diagram` artifact kind, its lines of the model's instructions, what the model sees of an open diagram, and what the browser may save as one; Chat declares the same for documents and code, plus its sidebar section and the mock model. The shell's sidebar no longer names conversations, and the model provider gets the mock model from the module list. No behaviour changed and no spec was edited (`git status e2e docs/E2E_TESTS.md docs/PRD.md` is empty).
+
+The owner chose on 2026-12-14 that Chat's canvas imports the diagram editor directly, under the declared link, and that no browser-side registry is built (DECISIONS #89).
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 496 passed in 44 files |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off"` (stages 0 to 23, fresh dev server, throwaway Postgres) | 85 passed (5.7 min), first run |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68) | 1 passed (22.4 s) |
+
+**The boundary test** (`src/modules/structure.test.ts`) now covers all four modules and finds no violation in the tree. It fails when the shell or core imports from Chat or Diagrams, when Diagrams imports Chat, when Video imports Chat, and when a route file imports a module other than its own. The declared links are checked against the PRD: Chat uses Diagrams, Evals uses Chat and Diagrams.
+
+**The model's instructions** are assembled from the two modules. A unit test holds the text from before the split and finds the assembled text identical.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-86 the Diagrams module | pass | `GET /api/modules` lists chat, diagrams, evals, video. Diagrams has no page, is not switchable, and has `create_diagram` and `update_diagram` and the kind `diagram`; Chat has the three document and code tools and the kinds `document` and `code`. On `/` the only module links are Evals and Video. "Draw a login flowchart" opened the diagram editor with User, Login and Dashboard, and version 1 of "Login Flow" was saved. |
+| The seams that moved | pass | The sidebar shows New chat, the search box and the conversation, now from Chat's section. New chat returns to `/` with an empty chat and the list kept. Saving text that is not a scene as a diagram is refused with 400 "Content is not an Excalidraw scene", and saving as the AI after version 1 with 403, both through the Diagrams declaration. The diagram toolbar (style, source, import, tidy) is present. |
+
+**Not run in this stage.** The real-model smoke suite; it runs in final acceptance.
+
+**Defects found and fixed.** None in the app. Two unit tests needed new expectations because the split is what they describe: the tools of a chat call are now Chat's and Diagrams' together, and a module can be switched off unless it says `alwaysOn`.
+
+**Surprises.** After the scripted move the type checker reported 26 errors, all imports of symbols that had changed module, and nothing else. All 85 scenarios passed on the first run.

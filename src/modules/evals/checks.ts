@@ -1,11 +1,11 @@
 import type { ArtifactKind } from "@/lib/artifacts";
-import { normalizeLanguage } from "@/lib/code-languages";
-import { parseSource, type Graph } from "@/lib/diagram-formats";
-import { isFlowchart, parseFlowchart } from "@/lib/diagram-formats/mermaid-flowchart";
-import { mermaidType, parseFallback } from "@/lib/mermaid-fallback";
-import { checkSelectionScope, type CreateDiagramOutput } from "@/lib/tools";
-import { updateDiagramInput, type SkeletonElement } from "@/lib/tools/schemas";
-import { labelOf, liveElements, parseScene, type Scene, type SceneElement } from "@/lib/tools/scene";
+import { normalizeLanguage } from "@/modules/chat/code-languages";
+import { parseSource, type Graph } from "@/modules/diagrams/formats";
+import { isFlowchart, parseFlowchart } from "@/modules/diagrams/formats/mermaid-flowchart";
+import { mermaidType, parseFallback } from "@/modules/diagrams/mermaid-fallback";
+import { updateDiagramInput, type SkeletonElement } from "@/modules/diagrams/schemas";
+import { labelOf, liveElements, parseScene, type Scene, type SceneElement } from "@/modules/diagrams/scene";
+import { checkSelectionScope, type CreateDiagramOutput } from "@/modules/diagrams/tools";
 import type { Check, Outcome, ToolCall } from "./case";
 
 /**

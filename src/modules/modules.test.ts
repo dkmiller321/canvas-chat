@@ -3,7 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { dbArtifacts } from "@/lib/artifacts";
 import { ALWAYS_ON_MODULES } from "@/lib/env";
-import { describeModules, enabledModules, modules, resetModules, startModules, toolsForChat } from "./index";
+import {
+  chatPartOf,
+  describeModules,
+  enabledModules,
+  instructionsForChat,
+  mockModel,
+  modules,
+  openArtifactDetails,
+  resetModules,
+  startModules,
+  toolsForChat,
+} from "./index";
 import { gateOf, moduleGate } from "./switch";
 import type { Module } from "./types";
 
@@ -33,15 +44,24 @@ function fakes() {
     {
       id: "core-ish",
       name: "Built in",
+      alwaysOn: true,
       ...hooks("core-ish"),
-      chat: { tools: () => ({ write: tool({ inputSchema: noInput }) }), artifactKinds: ["document"] },
+      chat: {
+        tools: () => ({ write: tool({ inputSchema: noInput }) }),
+        artifactKinds: ["document"],
+        instructions: { rules: ["- write"], guides: ["Writing:"] },
+      },
     },
     {
       id: "one",
       name: "One",
       ...page("/one"),
       ...hooks("one"),
-      chat: { tools: () => ({ extra: tool({ inputSchema: noInput }) }), artifactKinds: [] },
+      chat: {
+        tools: () => ({ extra: tool({ inputSchema: noInput }) }),
+        artifactKinds: [],
+        instructions: { rules: ["- extra"], guides: ["Extras:"] },
+      },
     },
     { id: "two", name: "Two", ...page("/two"), ...hooks("two") },
   ];
@@ -69,15 +89,35 @@ describe("the module list (MOD1, MOD2)", () => {
     ]);
   });
 
-  it("lets a module be switched off exactly when it has routes of its own", () => {
+  it("lets a module be switched off unless the app cannot run without it", () => {
     for (const m of modules) {
-      expect(ALWAYS_ON_MODULES.includes(m.id), m.id).toBe(m.routes === undefined);
+      // The env check and the declarations name the same modules.
+      expect(ALWAYS_ON_MODULES.includes(m.id), m.id).toBe(m.alwaysOn === true);
       // A sidebar entry opens one of the module's own pages.
       if (m.page) expect(m.routes, m.id).toContain(m.page.href);
+      // A module that can be switched off has routes to answer 404 on.
+      if (!m.alwaysOn) expect(m.routes?.length ?? 0, m.id).toBeGreaterThan(0);
     }
-    expect(describeModules().map((m) => [m.id, m.page, m.switchable])).toEqual(
-      modules.map((m) => [m.id, m.page?.href ?? null, m.routes !== undefined]),
-    );
+    expect(describeModules().map((m) => [m.id, m.page, m.switchable])).toEqual([
+      ["chat", null, false],
+      ["diagrams", null, false],
+      ["evals", "/evals", true],
+      ["video", "/video", true],
+    ]);
+  });
+
+  it("keeps Chat and Diagrams apart: each has its own tools and artifact kinds (MOD8)", () => {
+    const [chat, diagrams] = describeModules();
+    expect(chat).toMatchObject({
+      id: "chat",
+      tools: ["create_document", "create_code", "edit_document"],
+      artifactKinds: ["document", "code"],
+    });
+    expect(diagrams).toMatchObject({
+      id: "diagrams",
+      tools: ["create_diagram", "update_diagram"],
+      artifactKinds: ["diagram"],
+    });
   });
 
   it("can switch off a module that has routes and no sidebar entry", () => {
@@ -86,6 +126,41 @@ describe("the module list (MOD1, MOD2)", () => {
     settings.disabledModules = ["api-only"];
     expect(describeModules([apiOnly])).toMatchObject([{ page: null, switchable: true, enabled: false }]);
     expect(enabledModules([apiOnly])).toEqual([]);
+  });
+});
+
+describe("what a module declares about its artifact kinds (MOD8)", () => {
+  it("shows the model the open artifact as its module describes it", () => {
+    expect(openArtifactDetails({ kind: "document", language: null, content: "# Plan" })).toEqual({ content: "# Plan" });
+    expect(openArtifactDetails({ kind: "code", language: "python", content: "print(1)" })).toEqual({
+      language: "python",
+      content: "print(1)",
+    });
+    expect(openArtifactDetails({ kind: "code", language: null, content: "x" })).toMatchObject({ language: "text" });
+    const scene = JSON.stringify({ type: "excalidraw", elements: [] });
+    expect(openArtifactDetails({ kind: "diagram", language: null, content: scene })).toEqual({ elements: [] });
+  });
+
+  it("says what the browser may save for a kind", () => {
+    const diagram = chatPartOf("diagram");
+    expect(diagram?.firstVersionFromBrowser).toBe(true);
+    expect(diagram?.contentProblem?.("not a scene")).toBe("Content is not an Excalidraw scene");
+    expect(diagram?.contentProblem?.(JSON.stringify({ type: "excalidraw", elements: [] }))).toBeNull();
+    // Documents and code are saved as typed, and only by the user.
+    expect(chatPartOf("document")?.firstVersionFromBrowser).toBeUndefined();
+    expect(chatPartOf("code")?.contentProblem).toBeUndefined();
+  });
+
+  it("builds the model's instructions from the enabled modules, in list order", () => {
+    const { list } = fakes();
+    expect(instructionsForChat(list)).toEqual({ rules: ["- write", "- extra"], guides: ["Writing:", "Extras:"] });
+    settings.disabledModules = ["one"];
+    expect(instructionsForChat(list)).toEqual({ rules: ["- write"], guides: ["Writing:"] });
+  });
+
+  it("takes the mock model from the module that has one", () => {
+    expect(mockModel("mock/alpha")).toMatchObject({ provider: "mock", modelId: "mock/alpha" });
+    expect(() => mockModel("mock/alpha", fakes().list)).toThrow("No module has a mock model");
   });
 });
 

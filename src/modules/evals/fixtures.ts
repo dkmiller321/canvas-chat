@@ -1,4 +1,4 @@
-import type { Scene, SceneElement } from "@/lib/tools/scene";
+import type { Scene, SceneElement } from "@/modules/diagrams/scene";
 
 /** Starting states for the suite's cases. Written for the suite: nothing here comes from a user. */
 

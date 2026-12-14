@@ -11,14 +11,14 @@ import {
 } from "ai";
 import { z } from "zod";
 import { dbArtifacts } from "@/lib/artifacts";
-import { saveMessage, setGeneratedTitle, syncMessages, upsertConversation } from "@/lib/conversations";
+import { saveMessage, setGeneratedTitle, syncMessages, upsertConversation } from "@/modules/chat/conversations";
 import { env } from "@/lib/env";
-import { chatCall } from "@/lib/llm/calls";
-import { generateTitle } from "@/lib/llm/generate-title";
+import { chatCall } from "@/modules/chat/llm/calls";
+import { generateTitle } from "@/modules/chat/llm/generate-title";
 import { getModel } from "@/lib/llm/provider";
-import { DEFAULT_TITLE } from "@/lib/llm/title";
+import { DEFAULT_TITLE } from "@/modules/chat/llm/title";
 import { getSettings } from "@/lib/settings";
-import { ToolError } from "@/lib/tools/document";
+import { ToolError } from "@/lib/tools/shared";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;

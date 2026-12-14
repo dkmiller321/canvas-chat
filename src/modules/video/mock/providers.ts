@@ -1,4 +1,4 @@
-import { sleep } from "@/lib/llm/mock";
+import { sleep } from "@/lib/utils";
 import { missingShapes } from "../presets";
 import type { Catalog, ImageProvider, ModelEntry, ModelRole, Providers, TextProvider, VideoProvider } from "../types";
 import { fixture, type FixtureName } from "./fixtures";

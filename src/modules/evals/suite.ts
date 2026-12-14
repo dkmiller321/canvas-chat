@@ -1,4 +1,4 @@
-import { quickActionInstruction } from "@/lib/llm/rewrite-prompt";
+import { quickActionInstruction } from "@/modules/chat/llm/rewrite-prompt";
 import {
   EVAL_ARTIFACT_ID,
   GROUP_IDS,

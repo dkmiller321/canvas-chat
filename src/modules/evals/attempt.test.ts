@@ -1,26 +1,23 @@
 import type { ToolSet } from "ai";
 import { describe, expect, it } from "vitest";
-import { loadArtifactContext } from "@/lib/llm/artifact-context";
-import {
-  CHAT_DEADLINE_MS,
-  DIAGRAM_REWRITE_DEADLINE_MS,
-  REWRITE_DEADLINE_MS,
-  chatCall,
-  diagramRewriteCall,
-  rewriteCall,
-  titleCall,
-} from "@/lib/llm/calls";
-import { buildInstructions } from "@/lib/llm/context";
+import { loadArtifactContext } from "@/modules/chat/llm/artifact-context";
+import { CHAT_DEADLINE_MS, REWRITE_DEADLINE_MS, chatCall, rewriteCall, titleCall } from "@/modules/chat/llm/calls";
+import { buildInstructions } from "@/modules/chat/llm/context";
 import {
   CODE_REWRITE_INSTRUCTIONS,
-  DIAGRAM_REWRITE_INSTRUCTIONS,
   REWRITE_INSTRUCTIONS,
-  buildDiagramRewriteMessage,
   buildRewriteMessage,
-} from "@/lib/llm/rewrite-prompt";
-import { TITLE_INSTRUCTIONS } from "@/lib/llm/title";
-import { chatTools, diagramSelectionTools, rewriteTools } from "@/lib/tools";
-import { parseScene, summarizeScene } from "@/lib/tools/scene";
+} from "@/modules/chat/llm/rewrite-prompt";
+import { TITLE_INSTRUCTIONS } from "@/modules/chat/llm/title";
+import { chatTools, rewriteTools } from "@/modules/chat/tools";
+import {
+  DIAGRAM_REWRITE_DEADLINE_MS,
+  DIAGRAM_REWRITE_INSTRUCTIONS,
+  buildDiagramRewriteMessage,
+  diagramRewriteCall,
+} from "@/modules/diagrams/rewrite";
+import { diagramSelectionTools, diagramTools } from "@/modules/diagrams/tools";
+import { parseScene, summarizeScene } from "@/modules/diagrams/scene";
 import { buildCall, seedStore } from "./attempt";
 import { EVAL_ARTIFACT_ID, EVAL_CONVERSATION_ID, type EvalCase, type EvalGroup } from "./case";
 import { SUITE } from "./suite";
@@ -41,7 +38,9 @@ describe("a run's calls are the live feature's calls", () => {
     const open = c.start ? EVAL_ARTIFACT_ID : null;
 
     expect(call.instructions).toBe(buildInstructions(await loadArtifactContext(store, EVAL_CONVERSATION_ID, open)));
-    expect(definitions(call.tools)).toEqual(definitions(chatTools(store, EVAL_CONVERSATION_ID)));
+    expect(definitions(call.tools)).toEqual(
+      definitions({ ...chatTools(store, EVAL_CONVERSATION_ID), ...diagramTools(store, EVAL_CONVERSATION_ID) }),
+    );
     expect(call.prompt).toBe(c.request);
     expect(call.toolChoice).toBeUndefined();
     expect(deadlineMs).toBe(CHAT_DEADLINE_MS);

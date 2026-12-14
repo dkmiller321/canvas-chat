@@ -286,3 +286,14 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 77. **[workflow] A full regression run takes six minutes, and source files must not change while it runs.** The time was used to read and plan the next stage.
     - *Kit change:* say in CLAUDE.md that the wait is for reading and planning only, so nobody edits imported files under a running dev server.
+
+### 2026-12-14 · v1.4 Chat and Diagrams split (stage 23)
+
+78. **[contract] "Through its declaration" could not be met for browser code, and the PRD did not say so.** A declaration holds server work (startup, reset), so the browser cannot import it. The owner had to choose between a second, browser-side registry and a declared import.
+    - *Kit change:* when a PRD asks for a plug-in seam, have it say for each seam whether it is server-side, browser-side or both, and name the mechanism for the browser side.
+
+79. **[workflow] A refactor stage needs a test that pins the fixed strings before any file moves.** The model's instructions were split between two modules; a unit test holding the old text caught nothing, but only because it was written in the same step as the split.
+    - *Kit change:* for a "no behaviour change" stage, list in the PRD the long fixed strings (prompts, error messages) and ask for a pinning test first.
+
+80. **[workflow] Moving 79 files by hand would have taken the stage's whole budget.** One script moved them with `git mv` and rewrote 134 import paths, and the type checker listed what was left: 26 errors, all in importers of symbols that changed module.
+    - *Kit change:* tell the builder to move files with a script that rewrites imports, and to stage a checkpoint before each scripted edit so a failed one can be undone.

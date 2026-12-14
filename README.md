@@ -297,7 +297,7 @@ flowchart LR
 - **Everything is versioned.** Every change by the AI or the user is stored as an immutable artifact version in Postgres. Diffs, restore and branching are built on that history.
 - **Diagrams are converted in the browser.** Mermaid becomes Excalidraw shapes through `mermaid-to-excalidraw`. Everything else (Mermaid class, state, ER and mind-map diagrams, JSON graphs, DOT, PlantUML and D2) is parsed into one neutral graph by our own parsers, then laid out as a compound graph and styled. PlantUML sequence diagrams are translated to Mermaid. DOT, PlantUML and D2 are also parsed on the server, so the model gets line-numbered syntax errors back.
 - **Exports render on the server.** PDF uses headless Chromium, DOCX uses the `docx` library, and diagram embeds are rendered into both.
-- **Features are modules.** One list in `src/modules/index.ts` declares each module's sidebar entry, startup work, test reset and chat tools, and the shell is built from it. A module with its own page (Evals, Video) keeps its code and tables in `src/modules/<id>/`, and can be switched off with `DISABLED_MODULES` in `.env`.
+- **Features are modules.** Chat, Diagrams, Evals and Video each keep their code in `src/modules/<id>/`. One list in `src/modules/index.ts` declares what each adds: its sidebar entry, startup work, test reset, and its tools, artifact kinds and instructions for a chat turn. The shell is built from that list. A unit test fails when code reaches into a module from outside, or when one module imports another without a declared link (Chat uses Diagrams; Evals uses both). Evals and Video can be switched off with `DISABLED_MODULES` in `.env`.
 - **Video runs as jobs.** A clip is a row in Postgres that moves through states (still pending, still ready, video pending, video ready, failed). A worker inside the server picks up waiting clips, runs at most two video jobs at a time, retries a failed job once, and carries on with unfinished clips after a restart. Every paid call is recorded, and the spending cap is checked before each one.
 
 | Layer | Tech |
@@ -307,7 +307,7 @@ flowchart LR
 | Editors | Tiptap v3, CodeMirror 6, Excalidraw 0.18 |
 | AI | Vercel AI SDK, OpenRouter provider, scripted mock model |
 | Data | Postgres 16, Drizzle ORM |
-| Tests | Vitest (309 unit tests), Playwright (68 E2E specs) |
+| Tests | Vitest (496 unit tests), Playwright (92 E2E specs) |
 
 ---
 

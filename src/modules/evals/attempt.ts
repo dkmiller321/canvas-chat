@@ -10,17 +10,9 @@ import {
   type ToolSet,
 } from "ai";
 import type { ArtifactStore } from "@/lib/artifacts";
-import { withDeadline } from "@/lib/llm/call-limits";
-import {
-  CHAT_DEADLINE_MS,
-  DIAGRAM_REWRITE_DEADLINE_MS,
-  REWRITE_DEADLINE_MS,
-  chatCall,
-  diagramRewriteCall,
-  rewriteCall,
-  titleCall,
-  toolSucceeded,
-} from "@/lib/llm/calls";
+import { toolSucceeded, withDeadline } from "@/lib/llm/call-limits";
+import { CHAT_DEADLINE_MS, REWRITE_DEADLINE_MS, chatCall, rewriteCall, titleCall } from "@/modules/chat/llm/calls";
+import { DIAGRAM_REWRITE_DEADLINE_MS, diagramRewriteCall } from "@/modules/diagrams/rewrite";
 import { EVAL_ARTIFACT_ID, EVAL_CONVERSATION_ID, type EvalCase, type EvalGroup, type Outcome, type Step } from "./case";
 import { createMemoryStore } from "./memory-store";
 

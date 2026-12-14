@@ -2,7 +2,7 @@ import { APICallError, type LanguageModelV4, type LanguageModelV4Content } from 
 import { MockLanguageModelV4 } from "ai/test";
 import type { Answer, GroupId } from "@/modules/evals/case";
 import { EVAL_ARTIFACT_ID } from "@/modules/evals/case";
-import { sleep } from "@/lib/llm/mock";
+import { sleep } from "@/lib/utils";
 
 /**
  * The mock model inside an eval run (docs/E2E_TESTS.md §6.1 and §6.4). It is told

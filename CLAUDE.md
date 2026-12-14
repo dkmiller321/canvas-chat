@@ -39,7 +39,7 @@ These packages are pre-approved. **Ask before adding any other runtime dependenc
 
 ## Conventions
 
-- `src/` layout: `app/` (routes), `components/`, `lib/` (server logic), `lib/llm/` (provider + mock), `lib/tools/` (agent tools), `db/` (schema, migrations), `modules/` (the module list and each page module's folder).
+- `src/` layout: `app/` (routes), `components/` (the shell and shared UI), `lib/` (core server logic: env, the artifact store, the model provider, what agent tools share), `db/` (schema, migrations), `modules/` (the module list and each module's folder: `chat/`, `diagrams/`, `evals/`, `video/`). A module's agent tools, prompts and components are in its folder; the mock model is in `modules/chat/llm/`.
 - Env is read once in `src/lib/env.ts` with zod; nothing else reads `process.env`.
 - Agent tools are pure functions of (input, current artifact) → new content, unit-tested in isolation. Route handlers only wire them up.
 - Every artifact change writes a new row in `artifact_versions`. Never update a version in place.
@@ -53,11 +53,13 @@ A new feature area is a module (PRD Addendum D). `src/modules/index.ts` is the o
 To add a module with its own page:
 
 1. Put its code in `src/modules/<id>/`: server logic, components, and its tables in `schema.ts` (drizzle-kit reads every `src/modules/*/schema.ts`; run `pnpm db:generate` for the migration).
-2. Add `gate.ts` (`moduleGate("<id>")`) and `module.ts`, which declares the id and name, the URL prefixes of its routes (`routes`), its sidebar entry (`page`), its startup work, its test reset, and any tools and artifact kinds it adds to chat. Load heavy code inside the hooks with `import()`.
+2. Add `gate.ts` (`moduleGate("<id>")`) and `module.ts`, which declares the id and name, the URL prefixes of its routes (`routes`), its sidebar entry (`page`), the modules it imports (`uses`), its startup work, its test reset, and what it adds to chat (`chat`: tools, artifact kinds, its lines of the model's instructions, and how its kinds are shown to the model and saved). Load heavy code inside the hooks with `import()`.
 3. Add the declaration to the list in `src/modules/index.ts`.
 4. Put its route files under `src/app/`, inside the declared URL prefixes. They only wire the module up. Wrap every route handler in `gate.route(...)` and call `gate.check()` in a `layout.tsx` above its pages, so `DISABLED_MODULES` can switch it off.
 
-The import rule: code outside `src/modules/<id>/` uses the module only through its route files and the module list. A page module may import core, and Chat or Diagrams code where the PRD declares the link. It never imports another page module. `src/modules/structure.test.ts` enforces the rule and the gates.
+The import rule: code outside `src/modules/<id>/` uses the module only through its route files and the module list. A module may import core, and another module only where its declaration names it in `uses`. The PRD declares three links: Chat uses Diagrams, and Evals uses Chat and Diagrams. A route file imports its own module only. `src/modules/structure.test.ts` enforces the rule and the gates.
+
+Chat and Diagrams are modules too (`alwaysOn`: they cannot be switched off, so they have no gate). The diagram tools, the diagram part of the model's instructions and the checks on a saved diagram reach chat through the Diagrams declaration. Chat's canvas imports the diagram editor from `src/modules/diagrams/components/` directly, under the declared link.
 
 The sidebar link's `data-testid` is `<id>-link`.
 

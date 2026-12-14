@@ -1,4 +1,4 @@
-import { listConversations } from "@/lib/conversations";
+import { listConversations } from "@/modules/chat/conversations";
 
 export const dynamic = "force-dynamic";
 
