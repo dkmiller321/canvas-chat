@@ -93,6 +93,38 @@ describe("answers a real model gave", () => {
   });
 });
 
+describe("a reply without the tool call the feature requires", () => {
+  // inclusionai/ling-3.0-flash-vl, 2026-12-13: answered a quick action in plain text. That was scored "not run".
+  const forced = SUITE.filter((g) => g.call === "rewrite" || g.call === "diagram-rewrite");
+
+  it("covers the three groups whose call forces a tool", () => {
+    expect(forced.map((g) => g.id)).toEqual(["rewrite-selection", "quick-actions", "edit-selected-shapes"]);
+  });
+
+  for (const group of forced) {
+    it(`fails every case in ${group.id}, shows the reply and charges for the call`, async () => {
+      const tool = group.call === "rewrite" ? "rewrite_selection" : "update_diagram";
+      const reference = { text: "Sure, here is the new version." };
+      const results = await Promise.all(
+        group.cases.map((c, index) =>
+          runAttempt(createEvalMockModel("mock/alpha", { group: group.id, index, reference }), group, c, never),
+        ),
+      );
+      results.forEach((r, i) => {
+        const id = group.cases[i]!.id;
+        expect({ id, outcome: r.outcome, reason: r.reason }).toEqual({
+          id,
+          outcome: "fail",
+          reason: `The model did not call ${tool}.`,
+        });
+        expect(r.failedCheck, id).toMatch(/-applies$/);
+        expect(r.transcript, id).toEqual([{ text: reference.text, toolCalls: [] }]);
+        expect([r.inputTokens, r.outputTokens, r.cost], id).toEqual([1000, 200, 0.002]);
+      });
+    });
+  }
+});
+
 describe("mock/beta scripts", () => {
   it("S31: a bad edit, then the reference answer, passes but not on the first try", async () => {
     const r = await attempt("mock/beta", "edit-document", 1);

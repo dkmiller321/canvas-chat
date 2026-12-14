@@ -2,8 +2,10 @@ import {
   AISDKError,
   APICallError,
   RetryError,
+  ToolChoiceViolationError,
   generateText,
   type LanguageModel,
+  type ProviderMetadata,
   type StepResult,
   type ToolSet,
 } from "ai";
@@ -102,10 +104,14 @@ function traceOf(step: StepResult<ToolSet>): Step {
 }
 
 /** The cost OpenRouter reports for a call (usage accounting), in dollars. */
-function costOf(step: StepResult<ToolSet>): number {
-  const cost = (step.providerMetadata?.openrouter as { usage?: { cost?: unknown } } | undefined)?.usage?.cost;
+function costOf(metadata: ProviderMetadata | undefined): number {
+  const cost = (metadata?.openrouter as { usage?: { cost?: unknown } } | undefined)?.usage?.cost;
   return typeof cost === "number" ? cost : 0;
 }
+
+/** The text of a reply that came without the tool call its feature requires. */
+const textOf = (reply: ToolChoiceViolationError) =>
+  reply.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 
 /**
  * A failed call, as an outcome. A cancel, a rate limit or a provider fault is not
@@ -159,20 +165,29 @@ export async function runAttempt(
     // One retry for a rate limit or a provider fault; if it persists the attempt is "not run" (PRD scoring).
     maxRetries: 1,
     abortSignal: withDeadline(cancel, deadlineMs),
-    // Collected per step, so a call that fails later still shows, and is charged for, what came before.
+    // Counted per model call, so a call is charged for even when its reply cannot be used.
+    onLanguageModelCallEnd: (reply) => {
+      spent.inputTokens += reply.usage.inputTokens ?? 0;
+      spent.outputTokens += reply.usage.outputTokens ?? 0;
+      spent.cost += costOf(reply.providerMetadata);
+    },
+    // Collected per step, so a call that fails later still shows what came before.
     onStepEnd: (step) => {
       steps.push(traceOf(step));
-      spent.inputTokens += step.usage.inputTokens ?? 0;
-      spent.outputTokens += step.usage.outputTokens ?? 0;
-      spent.cost += costOf(step);
     },
   }).then(
     () => null,
     (e: unknown) => e ?? new Error("The model call failed without an error"),
   );
 
+  // A reply without the tool call the feature requires is the model's answer, not a fault
+  // (PRD scoring): it is shown, and goes to the checks, where "the tool was called" fails it.
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  const noToolCall = !cancel.aborted && ToolChoiceViolationError.isInstance(cause) ? cause : null;
+  if (noToolCall) steps.push({ text: textOf(noToolCall), toolCalls: [] });
+
   const measured = { durationMs: Math.round(performance.now() - started), ...spent, transcript: steps };
-  if (error) return { ...failure(error, cancel, deadlineMs), firstTry: null, ...measured };
+  if (error && !noToolCall) return { ...failure(error, cancel, deadlineMs), firstTry: null, ...measured };
 
   const outcome: Outcome = {
     steps,

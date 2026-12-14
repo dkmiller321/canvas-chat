@@ -610,9 +610,27 @@ The failure reasons read as intended, for example "The model called create_docum
 
 **Known issues**
 
-1. **A model's malformed tool call can count as "not run", not as a fail.** When the provider rejects the call (HTTP 400 from Groq) or the reply has no tool call where one is required, the app sees a provider error, and the PRD counts provider errors as not run. Both real cases show the provider's message. The pass rate leaves them out, which flatters the model slightly (25 of 41 where 25 of 42 is closer to the truth). Changing this changes the PRD's scoring rule (DECISIONS #40).
+1. **A model's malformed tool call can count as "not run", not as a fail.** When the provider rejects the call with an HTTP error (400 from Groq), the app cannot tell a model's fault from a provider's, so the attempt is not run and the provider's message is shown. The other case found here, a reply with no tool call where one is required, was scored the same way against the PRD's own rule; that was fixed on 2026-12-14 (see the section below and DECISIONS #40).
 2. **The estimate is too low for a model that fails often.** A failing attempt retries, up to five calls in a chat case, and each call re-sends a longer conversation. The estimate assumes one call per attempt and says so on the page. The spending cap still holds: it is checked before every attempt.
 3. **The estimate is two to three times too high for a model that passes**, because it allows 1,000 output tokens per call and most replies are far shorter.
 4. **The suite did not reproduce the September finding** that this model is weak at editing selected shapes. Either the fixes made since then removed the weakness, or four cases are too few to show it.
 5. In both default runs the same two cases failed on attempt 3 and passed on attempts 1 and 2. The app sends the same call each time (no seed, no per-attempt setting), so the difference is on the provider's side. Not investigated.
 6. A run's progress is polled, not streamed, and a run does not survive a server restart (it is marked `interrupted`, as the PRD specifies).
+
+## Scoring fix: a reply without a required tool call (2026-12-14)
+
+The PRD's scoring rule lists "no tool call where one was needed" as a fail. In the three groups whose call forces a tool (Rewrite selection, Quick actions, Edit selected shapes) the code scored it as not run, because the AI SDK raises an error for such a reply and every SDK error was treated as a provider fault. The real run on 2026-12-13 hit this once (`quick-actions/comments`, attempt 3).
+
+What changed, in `src/lib/evals/attempt.ts`:
+
+- A reply without the required tool call is added to the transcript and goes to the case's checks. The attempt fails `rewrite-applies` or `edit-applies` with "The model did not call rewrite_selection." (or `update_diagram`), the same wording a chat case already used.
+- Tokens and cost are counted per model call, not per finished step, so the call is still charged to the run and its cap.
+- HTTP errors from a provider are unchanged: not run, with the provider's message (DECISIONS #40).
+
+Checks:
+
+- `pnpm typecheck && pnpm test`: pass, **282/282** in 31 files. Four new tests: every case of the three groups, answered in plain text by the mock, fails with that reason, shows the reply and records 1,000/200 tokens and $0.002.
+- `pnpm format:check`: pass.
+- `pnpm test:e2e` (dev server, mock model, throwaway Postgres): **66 passed / 0 failed** (3.4 min). Port 3000 was reserved by Windows after a restart, so the server ran on port 3456 (`next dev -p 3456`, then `BASE_URL=http://127.0.0.1:3456 pnpm test:e2e`).
+
+Not done: the fix was not run against a real model (the real case appeared once in 18 attempts, so it cannot be produced on demand), and the Docker image was not rebuilt. No E2E scenario covers this path; the unit tests drive the real SDK call with a mock model.

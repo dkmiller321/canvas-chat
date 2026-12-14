@@ -211,3 +211,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 56. **[env] `docker compose -p <name>` with an override file gave a clean acceptance stack beside the owner's real one.** A second project name gets its own containers, network and volume, so `down -v` cannot touch the owner's data.
     - *Kit change:* write the final-acceptance command this way in CLAUDE.md, with the mock-model override file in the repo. See #46.
+
+### 2026-12-14 · Scoring fix after acceptance
+
+57. **[process] I reported a gap between the code and the PRD as a change to the PRD.** The PRD already scored "no tool call where one was needed" as a fail. The code scored it as not run, and I told the owner that fixing it "would change the PRD's scoring rule". Re-reading the rule took one command.
+    - *Kit change:* in "Stop and ask", add: "Before saying a change alters the PRD or a test, quote the line it alters." Also list each PRD scoring or business rule in the stage's unit-test plan, one test per clause.
+
+58. **[env] Port 3000 could not be bound after a restart.** Windows had reserved ports 2596 to 3395 (`netsh interface ipv4 show excludedportrange protocol=tcp`), so `next dev` failed with `EACCES`. The dev script and the Playwright config both hardcode 3000, so the suite ran only by starting Next by hand on another port and setting `BASE_URL`.
+    - *Kit change:* read the dev port from one variable (for example `E2E_PORT`, default 3000) in both the dev script and the Playwright config.
