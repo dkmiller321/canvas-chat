@@ -330,3 +330,14 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 89. **[workflow] The real service was read once, by hand, before the page existed.** One read-only call through the half-built module showed that the app's key is one of several on the account, so the account's 30 days and the key's spend differ by a lot. The page's wording was written with that known, not found out at acceptance.
     - *Kit change:* for a module that reads an outside service, have the stage that builds the client end with one real read-only call, and have its record say what the real data showed that the mock did not.
+
+### 2026-12-14 · v1.5 final acceptance
+
+90. **[contract] "Files the module needs" left out the tests and docs that name every module.** Addendum E listed route files, the module list, env, `.env.example` and one Compose line. The build also had to touch two tests that list every module, the env test, the Playwright settings and two docs. None is a flaw in the module structure, but the metric reads as missed.
+    - *Kit change:* have the PRD's "files outside the module" metric list test files, test settings and docs as expected, so that only a change to shell or core source counts as a gap.
+
+91. **[env] A secret passed through Compose can be checked without printing it.** `docker exec … sh -c 'test -n "$NAME" && echo set'` showed that the new Compose line carries the key into the container, and that Compose on Windows resolves an upper-case name from a lower-case system variable. `docker compose config` would have printed the value.
+    - *Kit change:* have the kit's acceptance steps check each secret inside the container by presence and length, and warn against `docker compose config` in a recorded session.
+
+92. **[workflow] The paid-for and the free smoke tests are different decisions.** SMOKE-7 only reads the account, so it ran with the rest. SMOKE-6 spends money and stayed skipped behind its own switch. One switch for both would have blocked the free one.
+    - *Kit change:* have the E2E contract give every smoke test that spends money its own switch, and say in the test's first line what it costs.

@@ -923,3 +923,70 @@ No spec file was edited in this stage or the one before it (`git status e2e docs
 **Defects found and fixed.** One, before any E2E run: an edit script dropped the dollar sign from the money format, and nine unit tests failed and named it (KIT_FEEDBACK #88). One design gap: the format rule had no answer for zero or for a charge below a tenth of a cent (DECISIONS #110).
 
 **Surprises.** All five page scenarios passed on the first run. The app's sidebar marks no module link as the current page, on Evals and Video as on Usage; that is the shell's, and was left as it is.
+
+## v1.5 final acceptance (2026-12-14)
+
+As for v1.4, the container under test ran as a second Compose project (`docker compose -p canvas-accept`, with an override file that sets the mock model and the settings the mock suite pins) on its own volumes, on port 3460. It was removed afterwards with `down -v --rmi local`, and the throwaway Postgres of the dev-server runs was stopped. The owner's containers, the image `canvas-chat-app:latest` and the volume `canvas-chat_pgdata` were not started, rebuilt or changed.
+
+| Step | Result |
+| --- | --- |
+| `pnpm format:check` / `pnpm typecheck` / `pnpm test` | clean / clean / **593 unit tests passed** in 49 files |
+| `pnpm test:e2e` (dev server, mock model, throwaway Postgres) | **94 passed / 0 failed** (5.9 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (dev server, Evals, Video and Usage switched off) | **2 passed** (E2E-68 and E2E-91, 21.9 s) |
+| `docker compose -p canvas-accept … up -d --build`, then `/api/health` | 200 `{"status":"ok","db":"ok"}` on fresh volumes. The app runs as `node`. |
+| The management key in the container | Set, 73 characters long. It was passed in by the new line in `docker-compose.yml` from the owner's Windows system variable, whose name is in lowercase. Only its presence and length were read. |
+| `BASE_URL=http://127.0.0.1:3460 pnpm test:e2e` (container) | **94 passed / 0 failed** (4.8 min) |
+| The same container restarted with `DISABLED_MODULES=evals,video,usage`, then `MODULES_OFF=1 BASE_URL=… pnpm test:e2e` | **2 passed** (E2E-68 and E2E-91, 2.6 s) |
+| MCP walkthrough on the container | **E2E-87 to E2E-96: 10 pass / 0 fail** (details below), plus a spot check of the older flows |
+| `RUN_SMOKE=1 MOCK_LLM=0 pnpm test:e2e --grep @smoke` (real model and real account, dev server, throwaway Postgres) | **6 passed, 1 skipped** (39.7 s). SMOKE-1 to SMOKE-5 and SMOKE-7 pass. SMOKE-6 was not run (see below). |
+
+That is all 96 scenarios (E2E-01 to E2E-96) on the dev server and on the production build.
+
+**MCP walkthrough on the container**
+
+The engine scenarios of stage 24 have no page of their own, so they were walked with requests made from the page, as their specs do. The page scenarios of stage 25 were walked through the page.
+
+- E2E-87: `/api/modules` lists `usage` with the name "Usage", the page `/usage`, switchable, no tools and no kinds. The key section has the label `sk-or-v1-moc...key`, spend 0.42, 3.1, 9.87 and 41.5, no limit, 12 of 1000 free requests and no expiry. Without a management key the balance and the 30 days are `setup` and only the key endpoint is called. With `key-limit` the limit is $20 with $10.13 left, monthly, and the key expires on 2027-06-30. An unknown script is refused with 400. Pass.
+- E2E-88: bought 50, used 37.66, remaining 12.34, level `ok`, 24 days. The 30 days run from day 30 to day 1; days 1, 2, 5, 8, 10, 20 and 30 hold 0.3, 1, 1, 0, 0.25, 0.25 and 0. The models are `mock/alpha` 2.1, `mock/video` 1.4 and `mock/beta` 0.5, and the total is 4 over 82 requests. `low-balance` gives 1.5, `low`, 3 days; `negative-balance` gives -0.25, `empty`, no days; `quiet` gives 12.34 with no models and no days. Pass.
+- E2E-89: every answer is 200. `management-forbidden` gives `no_permission` for the balance and the 30 days with the key section `ok`; `key-rejected` gives `key_rejected` for the key only; `rate-limited` gives `rate_limited` for the 30 days only; `unreachable` gives `unreachable` for all three. No message contains `sk-or-`. Pass.
+- E2E-90: the calls to the three endpoints went 0, 0, 0; then 1, 1, 1 after the first read; unchanged after a second read, with the same read times; 2, 2, 2 after a refresh, with a later time; 3, 2, 2 after a change to `no-management-key`; 4, 3, 3 after a change back; and 0, 0, 0 after the reset. Pass.
+- E2E-91: with the three modules off, `/api/modules` shows `usage` as not enabled, the sidebar reads New chat, Search chats, Settings, and `/usage`, `/api/usage`, the refresh, and both test routes answer 404. The reset and the health check answer 200. Pass.
+- E2E-92: clicking `usage-link` on `/` opened `/usage` with one `h1`, "Usage". The balance is $12.34 with $50.00 bought, $37.66 used and "Lasts about 24 days at the pace of the last 7 days." No warning and no setup note. The key section shows $0.420, $3.10, $9.87 and $41.50, "No limit" and 12 of 1,000. Each of the three sections has a "Read at" time. Pass.
+- E2E-93: 30 bars from day 30 to day 1; the last holds 0.3 and day 2 holds 1. The rows are `mock/alpha` $2.10, 70, 70,000 and 14,000; `mock/video` $1.40, 2; `mock/beta` $0.500, 10; the total row is $4.00, 82, 80,000 and 16,000. After `quiet` and Refresh: "Nothing was used in these 30 days.", no rows and no line about days. The Refresh button was disabled while it read. Pass.
+- E2E-94: with `no-management-key` the setup note names `OPENROUTER_MANAGER_KEY` and `openrouter.ai/settings/management-keys`; there is no balance section, no 30-day section and no warning, and the key section still shows today's 0.42. After `default` and Refresh the note is gone and the balance is 12.34. Pass.
+- E2E-95: `low-balance` shows the warning at level `low` with 1.5 and 3 days. `negative-balance` shows it at level `empty` with -$0.250 and no line about days. `key-limit` shows no warning, "$10.13 left of $20.00, resets monthly" and "Jun 30, 2027". Pass.
+- E2E-96: with `management-forbidden`, opening the page made one call to each endpoint (7, 6, 6 to 8, 7, 7); the balance and the 30 days show the permission message and the key section its numbers. A reload made no call. With `unreachable`, a click on Refresh made one call each (9, 8, 8), all three sections show `unreachable`, and the button was enabled again. With `default`, Refresh cleared the errors, the balance is 12.34 and the key's time is later. Pass.
+- The chart on the production build: the arrow keys move between days, the amount follows the focus ("$1.00 Dec 13"), and the table under the chart has 30 rows.
+- Older flows: "Write a document about coffee" made "Coffee Guide" with "Use fresh beans." in the editor and one reply. "Draw a login flowchart" opened the diagram editor with the card "Login Flow". `/evals` and `/video` answer 200. The sidebar links are Evals, Video and Usage. Pass.
+
+**The real account, by hand** (dev server, real model, both keys; the amounts are the owner's and are not recorded here)
+
+- `/usage` answered 200 with all three sections read: the balance, the key (it has a limit and an expiry) and 30 days with a table of models. A real refresh, three calls to OpenRouter, took 0.15 to 0.2 s.
+- Neither the page's HTML nor the refresh answer contains the management key or its first 12 characters. SMOKE-7 asserts the same of `/api/usage` for both keys.
+- The page looks right with real data: a wide range of amounts, model rows with zero tokens (the video models' rows) and a long runway all read well.
+
+**PRD success metrics (Addendum E)**
+
+| Metric | Target | Measured | Met |
+| --- | --- | --- | --- |
+| The balance on the page against openrouter.ai at the same moment | The same, to the cent | For the owner, after hand-over. What was checked: the balance is bought minus used as OpenRouter reports them (SMOKE-7). | Open |
+| Calls to OpenRouter for one page open | Three or fewer, and none on a reload within 60 seconds | Three, one to each endpoint, and none on a reload (E2E-90, E2E-96). Other pages make none: after a chat page with the Usage link in view, the counts had not moved. | Yes |
+| Responses to the browser that contain a key | 0 | 0. The API answers, the page's HTML and every error message were checked, with the mock and with the real keys. The label shown is the masked one OpenRouter itself returns. | Yes |
+| Files outside `src/modules/usage/` that the module needs | Route files, the module list, the env file, `.env.example`, one line in Compose | As planned: 7 route files, `src/modules/index.ts`, `src/lib/env.ts`, `.env.example`, `docker-compose.yml`. Beyond the plan, recorded as a gap: three test files that name every module or setting (`src/modules/structure.test.ts`, `src/modules/modules.test.ts`, `src/lib/env.test.ts`), `playwright.config.ts` (the settings the mock suite pins, and the list of modules the switched-off run turns off), and the module lists in `README.md` and `CLAUDE.md`. No shell or core source file other than `env.ts` changed. | Mostly |
+| Existing behaviour changed | None: every existing scenario passes with no spec edited | E2E-01 to E2E-86 pass on the dev server and on the container. No existing spec file was edited: `e2e/smoke.spec.ts` gained SMOKE-7 and lost nothing, and the other changes under `e2e/` are new files. | Yes |
+
+**Skipped tests**
+
+- **SMOKE-6 (one real clip).** Unchanged from v1.4: it spends real money, so it waits for the owner's say-so (`RUN_SMOKE=1 RUN_VIDEO_SMOKE=1 pnpm test:e2e --grep SMOKE-6`).
+
+**Known issues**
+
+1. **The 30 days cover the whole account, and the key section covers this app's key.** The owner's account has more than one key, so the two differ. The page says which is which. It does not show this app's share of the 30 days: the activity rows the module reads are by day, model and provider, not by key.
+2. **Today is not in the 30 days.** OpenRouter reports completed UTC days only. Today's spend is in the key section.
+3. **"How long it lasts" is a rough guide.** It divides the balance by the average of the last 7 completed days, so a quiet week gives a very long answer and one large clip a short one.
+4. **Numbers are up to 60 seconds old** unless Refresh is pressed, by design, to stay well inside OpenRouter's limits.
+5. **The sidebar does not mark the current page**, for any module. That is the shell's behaviour from before this version.
+6. **A system variable set while a terminal is open is not seen by it.** The management key was added as a Windows system variable; a terminal opened before that, and anything started from it, does not have it.
+7. The known issues of v1.4 are unchanged.
+
+**To use v1.5 on the owner's stack:** open a new terminal (so it has the system variable) and run `docker compose up -d --build`. There is no migration: Usage has no tables. Without the management key the page still shows this app's key and explains how to add the rest. This was not run on the owner's stack.
