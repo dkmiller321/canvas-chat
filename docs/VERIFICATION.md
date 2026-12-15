@@ -788,3 +788,66 @@ The owner chose on 2026-12-14 that Chat's canvas imports the diagram editor dire
 **Defects found and fixed.** None in the app. Two unit tests needed new expectations because the split is what they describe: the tools of a chat call are now Chat's and Diagrams' together, and a module can be switched off unless it says `alwaysOn`.
 
 **Surprises.** After the scripted move the type checker reported 26 errors, all imports of symbols that had changed module, and nothing else. All 85 scenarios passed on the first run.
+
+## v1.4 final acceptance (2026-12-14)
+
+The owner's stack holds saved chats, so the container under test ran as a second Compose project (`docker compose -p canvas-accept`, with an override file that sets the mock model and the settings the mock suite pins) on its own volumes, on port 3460. It was removed afterwards with `down -v --rmi local`. The owner's containers, image and volume `canvas-chat_pgdata` were not started, rebuilt or changed.
+
+| Step | Result |
+| --- | --- |
+| `pnpm format:check` / `pnpm typecheck` / `pnpm test` | clean / clean / **496 unit tests passed** in 44 files |
+| `pnpm test:e2e` (dev server, mock model, throwaway Postgres) | **85 passed / 0 failed** (5.7 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (dev server, Evals and Video switched off) | **1 passed** (E2E-68, 22.4 s) |
+| `docker compose -p canvas-accept … up -d --build`, then `/api/health` | 200 `{"status":"ok","db":"ok"}` on fresh volumes. The app runs as `node` and the media volume is writable. |
+| `BASE_URL=http://127.0.0.1:3460 pnpm test:e2e` (container) | **85 passed / 0 failed** (4.7 min) |
+| The same container restarted with `DISABLED_MODULES=evals,video`, then `MODULES_OFF=1 BASE_URL=… pnpm test:e2e` | **1 passed** (E2E-68, 2.8 s) |
+| MCP walkthrough on the container | **E2E-67 to E2E-86: 20 pass / 0 fail** (details below), plus a spot check of the older flows |
+| `RUN_SMOKE=1 MOCK_LLM=0 pnpm test:e2e --grep @smoke` (real model, dev server, throwaway Postgres) | **5 passed, 1 skipped** (38.4 s). SMOKE-1 to SMOKE-5 pass on the split code. SMOKE-6 was not run (see below). |
+
+That is all 86 scenarios (E2E-01 to E2E-86) on the dev server and on the production build.
+
+**MCP walkthrough on the container**
+
+The page scenarios (E2E-77 to E2E-85) were walked through the page. The engine scenarios of stage 20 have no page of their own, so they were walked with requests made from the page, as their specs do. The container was built twice from the same commit: the page scenarios E2E-79 to E2E-82, E2E-84 and E2E-76 were walked on the second build.
+
+- Older flows: "Write a document about coffee" made "Coffee Guide" at version 1 with its follow-up reply. The exports answered 200: PDF (`%PDF-`, 15.8 KB), DOCX (8.7 KB) and Markdown. "Draw a login flowchart" opened the diagram editor with User, Login and Dashboard at version 1. An evaluation of `mock/alpha` finished with 126 of 126 passes and left the conversation list at one chat. Pass.
+- E2E-67, E2E-86: the module list is Chat, Diagrams, Evals, Video, with the tools and kinds each declares. The sidebar links are Evals and Video; Diagrams has none. Saving text that is not a scene as a diagram is refused with 400. Pass.
+- E2E-68: with both modules off, the sidebar reads New chat, Search chats, the chat, Settings. `/evals`, `/video`, `/api/evals/suite` and `/api/video/status` answer 404. Chat still loads. Pass.
+- E2E-69, E2E-70: an empty idea is refused with 400. A second still is version 2 and the image cost becomes $0.08. Animate before a still exists is refused with 409 `state`. Pass.
+- E2E-71 to E2E-73: `[fail-still]` and `[fail-video]` end as `failed` at the right step, and the failed video costs nothing. `[flaky-video]` ends as `video_ready` after 2 submissions at $0.50. After a simulated restart a pending clip finishes on its 1 submission. Pass.
+- E2E-74, E2E-75: spend read $0.541 after one clip. With spend at $4.70 of $5.00, Animate is refused with 429 `cap`. The list held 7 clips; a deleted clip's files are gone. Pass.
+- E2E-76: three slow clips animated in order: the third waited as `video_pending` with no attempt while the first two ran. With spend raised by the whole cap, all three still finished (16 s), each on 1 submission, and a new clip was refused with 429 `cap`. Pass.
+- E2E-77, E2E-78: the form has the idea field, three shapes, four camera moves and the model rows at $0.04 and $0.50. "a red fox in snow" at 16:9 went to its own URL, reached `still_ready`, showed "Animate for $0.50", and after the click reached `video_ready` with a player and a download link. The still is a PNG and the clip an MP4. Pass.
+- E2E-79: a slow clip was animated, then New chat, a 2-second wait, and back to Video: one library item, that clip, `video_pending`. Opened, it reached `video_ready` in 5.6 s. After a reload the status and the player were still there. A second clip appeared first in the library as `still_ready`. Pass.
+- E2E-80: `a kite [fail-video]` with Square and Handheld failed at the video step with "The video could not be made. mock: provider failure", with no Animate button and no player. "Start again" returned to `/video` with the idea, Square and Handheld filled in. `a kite [fail-still]` failed at the still step with no still and no Animate button. Pass.
+- E2E-81: at $4.70 of $5.00 a clip's page has Animate disabled, the cap message visible and "Another still" enabled; the form shows $4.70, with its button enabled and no message. At $4.99 the form's button is disabled with the message, and "Another still" is disabled. Pass.
+- E2E-82: the clip page shows both prompts, both models and a total of $0.541. Delete asked "Delete this clip? Its still and its video are removed for good.", returned to `/video`, and the clip answered 404 with its files gone. A clip whose still is pending has no usable Delete. Pass.
+- E2E-83, E2E-84: "Change" on the video row lists three models; `mock/video-text` is marked unusable with the first-frame reason. Choosing `mock/video-pro` shows $1.00 and "Use the default", survives a reload, and "Use the default" returns to `mock/video` at $0.50. Through the API, `mock/video-text` is refused with 400. Pass.
+- E2E-85: a 2000 × 1000 picture was shrunk to 1536 × 768 in the browser. The clip has `hasPicture`, the prompt "MOCK IMAGE PROMPT WITH PICTURE: …" and a stored JPEG. Pass.
+
+**PRD success metrics (Addendum D)**
+
+| Metric | Target | Measured | Met |
+| --- | --- | --- | --- |
+| Existing behaviour changed by stages 19 and 23 | None | All scenarios pass. Since the specs were written, the spec files changed twice: Prettier re-wrapped two lines of `stage20.spec.ts`, and E2E_TESTS.md gained a note on `E2E_PORT`. No assertion changed. | Yes |
+| Files outside `src/modules/video/` that Video needs | Route files, the module list, schema and migration, env, the media volume | `git diff` from stage 19 to stage 22: 14 route files, the module list and its two tests, migration `0003_video_clips`, `env.ts` with its test, `.env.example` and `docker-compose.yml`, as planned. Beyond the plan: `routes` moved out of `page` in the module type (and in Evals' declaration), which was the gap fixed in stage 20; a line in the `Dockerfile` so the media folder belongs to `node`; and ignore-file entries. | Yes, with the one recorded gap |
+| Idea to still, median | 30 s or less | Not measured: no real still has been made. | Open |
+| Animate to a clip that plays, median | 5 min or less | Not measured: no real clip has been made. | Open |
+| Approved clips that end as `video_ready` | 90% or more | Not measured, for the same reason. | Open |
+| Video jobs submitted without an Animate click | 0 | 0 in every scenario; a clip waits at `still_ready` until Animate is sent. | Yes |
+| Recorded cost of one clip with two stills, at 5 s and 720p | $0.70 or less | $0.581 at the mock's prices. Real prices are not measured. | Open |
+
+**Skipped tests**
+
+- **SMOKE-6 (one real clip).** It spends real money, so it waits for the owner's say-so: `RUN_SMOKE=1 RUN_VIDEO_SMOKE=1 pnpm test:e2e --grep SMOKE-6`. Until it runs, the real image and video adapters are covered only by unit tests against OpenRouter's documented request and response shapes.
+
+**Known issues**
+
+1. **No real still or clip has been made.** Four success metrics are open for that reason, and the README has no screenshot of the Video page.
+2. **Chat's canvas imports the diagram editor directly.** MOD8 says Chat reaches Diagrams "through its declaration". The server side does. The browser side uses a declared import, by the owner's choice (DECISIONS #89). The boundary test allows exactly the declared links.
+3. **A video model priced other than by the second has no estimate**, so the page cannot show its price, and the cap stops it only once recorded spend reaches the cap.
+4. **A module is switched on or off at startup only.** Changing `DISABLED_MODULES` needs a restart, as the PRD specifies.
+5. `docs/DECISIONS.md`, `docs/KIT_FEEDBACK.md` and `docs/VERIFICATION.md` are not formatted with Prettier. `pnpm format:check` covers `src` and `e2e` only.
+6. The known issues of v1.3 (the estimate for a model that fails often, polling for progress) are unchanged.
+
+**To use v1.4 on the owner's stack:** `docker compose up -d --build`. The one new migration, `0003_video_clips`, adds the Video tables at startup and changes no existing table. Compose creates the new `media` volume. This was not run on the owner's stack. Video needs `OPENROUTER_API_KEY`; without it the page lists what is missing.

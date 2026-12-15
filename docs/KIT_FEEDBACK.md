@@ -297,3 +297,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 80. **[workflow] Moving 79 files by hand would have taken the stage's whole budget.** One script moved them with `git mv` and rewrote 134 import paths, and the type checker listed what was left: 26 errors, all in importers of symbols that changed module.
     - *Kit change:* tell the builder to move files with a script that rewrites imports, and to stage a checkpoint before each scripted edit so a failed one can be undone.
+
+### 2026-12-14 · v1.4 final acceptance
+
+81. **[contract] One container run cannot pass a scenario that needs different startup settings.** E2E-68 needs two modules switched off at startup, so final acceptance needed a second start of the container and a second run. The acceptance steps in CLAUDE.md list one.
+    - *Kit change:* when a scenario needs its own startup settings, have the kit's acceptance steps list one container start and one run for each set of settings.
+
+82. **[workflow] Success metrics that need real spending stay open at acceptance.** Four of the seven metrics of this version need a real clip, and the builder may not spend money unasked.
+    - *Kit change:* have the PRD mark each success metric as "measured by the builder" or "measured by the owner after hand-over", and have the final summary list the second kind as the owner's first steps.
