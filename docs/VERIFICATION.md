@@ -886,3 +886,40 @@ The E2E runs were made before the last two unit assertions and the `.env.example
 **Defects found and fixed.** None. Two older unit tests got new expectations because they describe the module list: it now has five modules, and `usage` declares no link to another module.
 
 **Surprises.** The key the app uses is one of several on the account: its total spend is a small part of the account's used credits. The 30 days are therefore the whole account's, on every key, while the key section is this app's key alone. The page of stage 25 says so in each section (DECISIONS #105).
+
+## Stage 25 — Usage page (2026-12-14)
+
+**Built.** The page at `/usage`, with its entry in the sidebar (`usage-link`). It opens with the report the server read and has three sections: the balance (the figure, credits bought and used, how long it lasts, and the low-balance and used-up warnings), this app's key (spend today, this week, this month and in all, the limit, free-model requests and the expiry), and the last 30 days (a bar for each day drawn as plain SVG, the same days as a table, and the spend by model with totals). Each section shows when it was read, or what went wrong in plain words. Without a management key, one note stands in for the balance and the 30 days and says where to create the key and which variable to set. Refresh reads everything again. Docker Compose passes `OPENROUTER_MANAGER_KEY` into the container. The README and `CLAUDE.md` name the fifth module.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 593 passed in 49 files (29 new: the money, date and axis formats) |
+| `pnpm test:e2e --grep "@stage24\|@stage25"` (fresh dev server, throwaway Postgres) | 9 passed (24.8 s), first run |
+| `pnpm test:e2e` (stages 0 to 25, fresh dev server, throwaway Postgres) | 94 passed (5.9 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68 and E2E-91, `DISABLED_MODULES=evals,video,usage`) | 2 passed (21.9 s) |
+
+No spec file was edited in this stage or the one before it (`git status e2e docs/E2E_TESTS.md docs/PRD.md` is empty).
+
+**The chart's colour** was checked with the palette validator of the chart guidelines, against both page surfaces: light `#284cac` on `#ffffff` and dark `#688fe8` on `#0d1014` pass the lightness band, the chroma floor and 3:1 contrast. The app's own dark primary (`#7ca2f6`) failed the lightness band, so the dark bar is one step darker.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-92 the page | pass | `/api/modules` gives `usage` the page `/usage`. Clicking `usage-link` on `/` opens `/usage`; the link has `data-module-id` `usage`, and the page has one `h1`, "Usage". `usage-balance` is `ok` with `data-usd` 12.34 and shows $12.34; bought $50.00, used $37.66; "Lasts about 24 days at the pace of the last 7 days" with `data-days` 24. No warning and no setup note. The key's label is `sk-or-v1-moc...key`; today $0.420, this week $3.10, this month $9.87, all time $41.50; "No limit"; "12 of 1,000 used today"; no expiry. Three "Read at" times, one in each section, 11 seconds old. |
+| E2E-93 the 30 days | pass | 30 bars from day 30 to day 1; the last has `data-usd` 0.3 and day 2 has 1. Rows in order: `mock/alpha` $2.10, 70 requests, 70,000 and 14,000 tokens; `mock/video` $1.40, 2; `mock/beta` $0.500, 10. The total row shows $4.00, 82, 80,000 and 16,000. After `quiet` and Refresh: "Nothing was used in these 30 days.", no rows, no line about how long the balance lasts, and the balance still 12.34. The Refresh button was disabled while it read. |
+| E2E-94 without a management key | pass | The setup note is shown and contains `OPENROUTER_MANAGER_KEY` and `openrouter.ai/settings/management-keys`. There is no balance section, no 30-day section and no warning; the key section still shows today's 0.42 and its own "Read at". After `default` and Refresh the note is gone and the balance is 12.34. |
+| E2E-95 a low balance, and the key's limit | pass | `low-balance`: the warning has `data-level` `low` and `role` `status` ("Your balance is low. Less than $2.00 is left…"), the balance is $1.50 and lasts about 3 days. `negative-balance`: the warning has `data-level` `empty` and `role` `alert` ("Your credit is used up…"), the figure is -$0.250 and nothing is said about days. `key-limit`: no warning; the limit reads "$10.13 left of $20.00, resets monthly" with `data-usd` 20 and `data-remaining` 10.13; the key expires "Jun 30, 2027". |
+| E2E-96 errors and Refresh | pass | With `management-forbidden`, opening the page made one call to each endpoint (7, 6, 6 to 8, 7, 7). The balance and the 30 days each show "OpenRouter did not let this key read the account…" with code `no_permission` and "Tried at"; the key section still shows its numbers. A reload made no call. With `unreachable`, a click on Refresh made one more call each (9, 8, 8), all three sections show "OpenRouter did not answer. Check the connection, then try Refresh.", and the button was enabled again. With `default`, Refresh cleared every error, the balance is 12.34, and the key's time is later than before. |
+
+**Also checked by hand.** Hovering a bar shows its amount and date above it ("$1.00 Dec 10"). With the keyboard, the chart is one tab stop: the arrow keys, Home and End move between days, the amount follows the focus and goes when the focus leaves. The table under the chart lists the same 30 days, newest first. In dark mode the page, the warning and the chart read well. At a window 760px wide nothing scrolls sideways and the text keeps its size. The browser console showed no error on the page.
+
+**Not run in this stage.** The `@smoke` suite and the container; both are in final acceptance.
+
+**Defects found and fixed.** One, before any E2E run: an edit script dropped the dollar sign from the money format, and nine unit tests failed and named it (KIT_FEEDBACK #88). One design gap: the format rule had no answer for zero or for a charge below a tenth of a cent (DECISIONS #110).
+
+**Surprises.** All five page scenarios passed on the first run. The app's sidebar marks no module link as the current page, on Evals and Video as on Usage; that is the shell's, and was left as it is.

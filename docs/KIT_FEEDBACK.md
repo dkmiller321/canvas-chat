@@ -316,3 +316,17 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 85. **[env] The owner put the key in a Windows system variable, in lowercase.** A session that is already running does not see a new system variable, Windows ignores the case of the name, and a Linux container does not. The builder had to copy the value into each server it started, without printing it.
     - *Kit change:* have the kickoff prompt say that secrets go in `.env` under the exact upper-case name, and have the builder check that a secret is present by its length, never by its value.
+
+### 2026-12-14 · v1.5 usage page (stage 25)
+
+86. **[design] Two lines in the PRD settled the chart before it was drawn.** "The chart is drawn as plain SVG" and "the chart's numbers are also in a table" left nothing to ask the owner: no library to approve, and the text alternative was already a requirement. The page passed its five scenarios on the first run.
+    - *Kit change:* when a feature has a chart, have the PRD name its form, whether a library may be added, and its text alternative.
+
+87. **[contract] A format rule needs its edge cases written down.** "Two decimals from $1, three below" has no answer for zero or for a charge below a tenth of a cent, and both turn up in a real account on the first day. The builder chose (`$0.00` and `<$0.001`) and recorded it.
+    - *Kit change:* have every format rule in the E2E contract list zero, a negative value and a value below its precision, each with the expected text.
+
+88. **[tooling] An edit script silently changed code it was not meant to.** A replacement string holding a template literal lost a `$`, because `$$` is an escape in `String.replace`. The unit tests failed within a minute and named the line.
+    - *Kit change:* have the kit's working rules say that a scripted edit passes its replacement as a function, and that the unit tests run after every scripted edit, before anything else is built on it.
+
+89. **[workflow] The real service was read once, by hand, before the page existed.** One read-only call through the half-built module showed that the app's key is one of several on the account, so the account's 30 days and the key's spend differ by a lot. The page's wording was written with that known, not found out at acceptance.
+    - *Kit change:* for a module that reads an outside service, have the stage that builds the client end with one real read-only call, and have its record say what the real data showed that the mock did not.

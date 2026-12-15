@@ -26,6 +26,8 @@ services:
       PORT: 3000
       # Stills and clips live in the media volume below.
       MEDIA_DIR: /app/data/media
+      # The Usage page's management key, from .env or from the host's own environment.
+      OPENROUTER_MANAGER_KEY: ${OPENROUTER_MANAGER_KEY:-}
     ports:
       - "${HOST:-127.0.0.1}:${PORT:-3000}:3000"
     volumes:

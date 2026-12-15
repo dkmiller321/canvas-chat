@@ -39,7 +39,7 @@ These packages are pre-approved. **Ask before adding any other runtime dependenc
 
 ## Conventions
 
-- `src/` layout: `app/` (routes), `components/` (the shell and shared UI), `lib/` (core server logic: env, the artifact store, the model provider, what agent tools share), `db/` (schema, migrations), `modules/` (the module list and each module's folder: `chat/`, `diagrams/`, `evals/`, `video/`). A module's agent tools, prompts and components are in its folder; the mock model is in `modules/chat/llm/`.
+- `src/` layout: `app/` (routes), `components/` (the shell and shared UI), `lib/` (core server logic: env, the artifact store, the model provider, what agent tools share), `db/` (schema, migrations), `modules/` (the module list and each module's folder: `chat/`, `diagrams/`, `evals/`, `video/`, `usage/`). A module's agent tools, prompts and components are in its folder; the mock model is in `modules/chat/llm/`.
 - Env is read once in `src/lib/env.ts` with zod; nothing else reads `process.env`.
 - Agent tools are pure functions of (input, current artifact) → new content, unit-tested in isolation. Route handlers only wire them up.
 - Every artifact change writes a new row in `artifact_versions`. Never update a version in place.

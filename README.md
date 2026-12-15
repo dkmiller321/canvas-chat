@@ -75,6 +75,10 @@ mindmap
       Model choice with list prices
       Clip library and MP4 download
       24-hour spending cap
+    Usage
+      OpenRouter balance
+      Spend by day and by model
+      Low-balance warning
 ```
 
 | Area | What you get | Status |
@@ -105,6 +109,9 @@ mindmap
 | | Add a picture of your own subject, and the still is made from it. The picture is shrunk in the browser, which also removes camera details such as location | ✅ |
 | | Choose the image model and the video model on the page, each with its list price. A model that cannot do the job is listed with the reason | ✅ |
 | | The price is shown before each step, and a 24-hour spending cap stops a step that would pass it | ✅ |
+| **Usage** | Your OpenRouter balance, how long it lasts at the pace of the last week, and a warning when it runs low | ✅ |
+| | What the app's key has spent today, this week, this month and in all, with its limit and expiry | ✅ |
+| | The last 30 days of the whole account: a bar for each day, and a table by model with cost, requests and tokens | ✅ |
 | **Planned** | User-defined custom quick actions | 🔜 |
 
 ---
@@ -220,6 +227,12 @@ Supported syntax for each language is listed in [`docs/DECISIONS.md`](docs/DECIS
 
 Each button shows what it will cost, each clip lists what it has cost, and the page shows what you spent in the last 24 hours against the cap. A step that would pass the cap is refused.
 
+### Usage
+
+**What is left, and where it went.** Open **Usage** in the sidebar to see what OpenRouter reports: your balance with credits bought and used, how many days it lasts at the pace of the last seven, and a warning when it falls below a line you set. Below that is what this app's own key has spent, and the last 30 days of the whole account as a bar for each day and a table by model.
+
+The numbers are read from OpenRouter when you open the page and kept for a minute; **Refresh** reads them again. Each section loads on its own, so a missing or rejected key is explained in its own section and the rest still shows. The page only reads: it cannot buy credits or change a key.
+
 ---
 
 ## Quick start
@@ -252,6 +265,13 @@ VIDEO_MODEL=<video-model>            # animates it; this is the step that costs 
 VIDEO_DAILY_CAP_USD=5                # no step starts once it would pass this within 24 hours
 CLIP_SECONDS=5
 CLIP_RESOLUTION=720p
+```
+
+The Usage page shows what the app's key has spent with no further setup. To see the account's balance and its last 30 days as well, create a management key at [openrouter.ai/settings/management-keys](https://openrouter.ai/settings/management-keys) (a read-only one is enough; a management key cannot call a model) and set it:
+
+```sh
+OPENROUTER_MANAGER_KEY=sk-or-...     # read by the server only
+LOW_BALANCE_USD=2                    # the page warns when the balance is below this
 ```
 
 Stills and clips are files in the Compose volume `media` (`MEDIA_DIR`), and their records are in Postgres. To leave a feature out, list it in `DISABLED_MODULES` (for example `DISABLED_MODULES=video`).
@@ -297,8 +317,9 @@ flowchart LR
 - **Everything is versioned.** Every change by the AI or the user is stored as an immutable artifact version in Postgres. Diffs, restore and branching are built on that history.
 - **Diagrams are converted in the browser.** Mermaid becomes Excalidraw shapes through `mermaid-to-excalidraw`. Everything else (Mermaid class, state, ER and mind-map diagrams, JSON graphs, DOT, PlantUML and D2) is parsed into one neutral graph by our own parsers, then laid out as a compound graph and styled. PlantUML sequence diagrams are translated to Mermaid. DOT, PlantUML and D2 are also parsed on the server, so the model gets line-numbered syntax errors back.
 - **Exports render on the server.** PDF uses headless Chromium, DOCX uses the `docx` library, and diagram embeds are rendered into both.
-- **Features are modules.** Chat, Diagrams, Evals and Video each keep their code in `src/modules/<id>/`. One list in `src/modules/index.ts` declares what each adds: its sidebar entry, startup work, test reset, and its tools, artifact kinds and instructions for a chat turn. The shell is built from that list. A unit test fails when code reaches into a module from outside, or when one module imports another without a declared link (Chat uses Diagrams; Evals uses both). Evals and Video can be switched off with `DISABLED_MODULES` in `.env`.
+- **Features are modules.** Chat, Diagrams, Evals, Video and Usage each keep their code in `src/modules/<id>/`. One list in `src/modules/index.ts` declares what each adds: its sidebar entry, startup work, test reset, and its tools, artifact kinds and instructions for a chat turn. The shell is built from that list. A unit test fails when code reaches into a module from outside, or when one module imports another without a declared link (Chat uses Diagrams; Evals uses both). Evals and Video can be switched off with `DISABLED_MODULES` in `.env`.
 - **Video runs as jobs.** A clip is a row in Postgres that moves through states (still pending, still ready, video pending, video ready, failed). A worker inside the server picks up waiting clips, runs at most two video jobs at a time, retries a failed job once, and carries on with unfinished clips after a restart. Every paid call is recorded, and the spending cap is checked before each one.
+- **Usage only reads.** The Usage page is three GET requests to OpenRouter, made on the server with keys that never reach the browser. Each answer is kept in memory for 60 seconds with one call in flight, so reloading the page calls nothing, and nothing is stored.
 
 | Layer | Tech |
 | --- | --- |
@@ -307,7 +328,7 @@ flowchart LR
 | Editors | Tiptap v3, CodeMirror 6, Excalidraw 0.18 |
 | AI | Vercel AI SDK, OpenRouter provider, scripted mock model |
 | Data | Postgres 16, Drizzle ORM |
-| Tests | Vitest (496 unit tests), Playwright (92 E2E specs) |
+| Tests | Vitest (593 unit tests), Playwright (103 E2E specs) |
 
 ---
 

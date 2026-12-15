@@ -153,3 +153,21 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 105. **The page says whose numbers each section holds.** The key section is the one key this app uses. The balance and the 30 days are the whole account, on every key. The owner's account has several keys, so the two differ by a lot.
 
 106. **The management key's variable is `OPENROUTER_MANAGER_KEY`, after the name the owner gave it.** Windows reads environment names without regard to case, so the owner's `openrouter_manager_key` system variable is found as it is; this was checked by hand. A Linux container is case-sensitive, so Docker Compose passes the variable into the container under the upper-case name (stage 25).
+
+107. **The Usage page is rendered on the server from the kept report.** The browser never calls OpenRouter and makes no request of its own when the page opens; Refresh posts to the app's API, and the page does not poll. A `loading.tsx` shows the heading while the first read is on its way. The off switch is checked in the layout above it, so a switched-off module still answers 404 and not a streamed page.
+
+108. **The chart is plain SVG with widths in percent and heights in pixels.** It follows the page's width without stretching its text or its corners, and needs no measuring in the browser. A bar is under 24px wide with a 4px round data end and a square foot. The whole slot of a day answers the pointer; the day's amount shows on hover and on keyboard focus, and the arrow keys move between days. The same 30 numbers are in a table under the chart, closed until asked for, which is the text alternative the PRD requires.
+
+109. **The chart has one colour, checked for light and dark.** Light uses the app's primary, `oklch(0.45 0.16 265)`. Dark uses `oklch(0.66 0.14 265)`, one step below the app's dark primary, which is too light for a filled mark. Both were run through the palette validator against the page's two surfaces. Axis text, the tooltip and the tables use the app's text colours, never the bar's.
+
+110. **Zero is `$0.00`, and a charge too small for three decimals is `<$0.001`.** The contract's rule (two decimals from $1, three below) would write both as `$0.000`. That reads as a slip for the first and hides a real charge for the second. No scenario asserts either case; every asserted amount follows the rule as written.
+
+111. **Times of day are the reader's own; days are UTC.** "Read at" is written in UTC, marked as such, in the server's HTML, and in the reader's time zone once the browser has the page. The 30 days and the key's expiry are UTC dates, because that is how OpenRouter counts them, and the page says so.
+
+112. **Without a management key, the setup note comes after the key section.** The key's numbers are real and come first; the note is a prompt, and an owner who decides against a management key should not have it at the top of the page for good.
+
+113. **Thirty days with requests but no charge show the table without the chart.** An account that used only free models has rows and no spend; a chart of thirty empty days says nothing, so one sentence stands in for it. With no rows at all, one sentence stands in for both.
+
+114. **Warnings and failures are live regions.** A low balance is `role="status"`; a used-up balance and a failed section are `role="alert"`. Each has an icon and words, so none is told by colour alone. While Refresh is reading, the old numbers stay in place at reduced opacity and the region is marked busy: nothing jumps.
+
+115. **Docker Compose passes `OPENROUTER_MANAGER_KEY` into the container.** The value comes from `.env` or from the environment Compose is started in, whichever has it. This is the one line the module adds to the Compose file.
