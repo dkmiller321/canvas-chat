@@ -1027,3 +1027,17 @@ The owner asked for their own stack to be rebuilt and started. This section repl
 **Why the checks of stage 25 missed it.** The scenarios read the page and click on it; none scrolls with the wheel. The hand walk checked for sideways overflow at a narrow window, not for the document's height.
 
 **Not done.** The owner's own stack was rebuilt before this fix and still has the fault until it is built again. No scenario was added to `docs/E2E_TESTS.md` for it: that is a change to the contract, for the owner to decide.
+
+## The scrolling fix on the owner's stack (2026-12-14)
+
+The owner asked for their stack to be built again so that it has the fix above. This replaces the "Not done" note of that section.
+
+| Step | Result |
+| --- | --- |
+| Before | The stack was running on port 3300. All 4 migrations were applied, so none was pending. A new `pg_dump` (11 tables with data) went to `.backups/`, and the rows of every table were counted. |
+| `PORT=3300 docker compose up -d --build`, with the management key passed in from the system variable | The app container was rebuilt and restarted; the database container was left running. `/api/health` answers 200 `{"status":"ok","db":"ok"}`. |
+| `/usage` at 1280 × 720, after the numbers have arrived | All three sections read from the real account, with 30 days. The document is 720 of 720 high and both captions are placed inside the page's frame. After wheel-scrolling to the end of the page the document has moved by 0px, the sidebar is where it was, and the total row is on screen. |
+| Row counts, after | The same in all 11 tables. The app lists the same chats. |
+| The container and the pages | Runs as `node`; both keys set (by presence and length); the mock model is off and the test reset route answers 404. `/`, `/usage`, `/evals` and `/video` answer 200. |
+
+**One measurement that did not count.** A first probe of the old build on this stack read 720 of 720, because it measured before the page's numbers had arrived. The fault was measured (959 of 720) on the mock copy of the same build, not on this stack. The probe now waits for the key section before it measures.
