@@ -341,3 +341,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 92. **[workflow] The paid-for and the free smoke tests are different decisions.** SMOKE-7 only reads the account, so it ran with the rest. SMOKE-6 spends money and stayed skipped behind its own switch. One switch for both would have blocked the free one.
     - *Kit change:* have the E2E contract give every smoke test that spends money its own switch, and say in the test's first line what it costs.
+
+### 2026-12-14 · v1.5 on the owner's stack
+
+93. **[workflow] Acceptance on fresh volumes says nothing about an upgrade.** The container under test always started from an empty database. The owner's database was two migrations behind, which nobody had recorded, and the hand-over note said "there is no migration". The upgrade went well because the pending migrations were read and the database was dumped first.
+    - *Kit change:* have the kit's hand-over steps start with the migrations the owner's database has not yet had, a dump of it, and a row count of every table before and after the upgrade.
+
+94. **[env] A reserved port stops a container as it stops a dev server.** Windows had reserved the range that holds port 3000, so the rebuilt app could not publish it. Entry 58 saw the same with `next dev`; the Compose file still defaults to 3000.
+    - *Kit change:* have the kit's Compose file take the host port from a variable documented in `.env.example`, and have the hand-over steps check the port against the reserved ranges before the stack is started.

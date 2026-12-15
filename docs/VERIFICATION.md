@@ -990,3 +990,21 @@ The engine scenarios of stage 24 have no page of their own, so they were walked 
 7. The known issues of v1.4 are unchanged.
 
 **To use v1.5 on the owner's stack:** open a new terminal (so it has the system variable) and run `docker compose up -d --build`. There is no migration: Usage has no tables. Without the management key the page still shows this app's key and explains how to add the rest. This was not run on the owner's stack.
+
+## v1.5 on the owner's stack (2026-12-14)
+
+The owner asked for their own stack to be rebuilt and started. This section replaces the last paragraph of the section above, which said it had not been run there and that there was no migration: the owner's database was two migrations behind.
+
+| Step | Result |
+| --- | --- |
+| The stack before | Both containers stopped; the image was a day old; the database had 2 of 4 migrations applied. |
+| The pending migrations, read first | `0002_eval_runs` and `0003_video_clips` only create tables and indexes. They alter no existing table. |
+| `docker compose up -d postgres`, then `pg_dump -Fc` | A 75 KB dump with 6 tables of data, copied to `.backups/` in the project (ignored by git through the local exclude file) and checked with `pg_restore -l`. |
+| Row counts of every table, before | Written down for the comparison below. |
+| `docker compose up -d --build` | The image built and the `media` volume was created. The app container did **not** start: `Ports are not available: exposing port TCP 127.0.0.1:3000 … forbidden by its access permissions`. Windows had reserved ports 2596 to 3295 that day (`netsh interface ipv4 show excludedportrange protocol=tcp`). |
+| `PORT=3300 docker compose up -d` | The app started on `http://127.0.0.1:3300`. `/api/health` answers 200 `{"status":"ok","db":"ok"}`. Nothing in `.env` or `docker-compose.yml` was changed for this. |
+| Row counts of every table, after | Every existing table has the same number of rows as before. The migration table went from 2 to 4, and the five new tables are empty. The app lists the same chats. |
+| The container | Runs as `node`; the media volume is writable; both keys are set (checked by presence and length); the mock model is off, and the test routes answer 404. |
+| The app | `/api/modules` lists chat, diagrams, evals, video and usage, all on. `/`, `/usage`, `/evals` and `/video` answer 200. `/api/usage` has all three sections read from the real account, 30 days, and a balance that is bought minus used. Neither the API answer nor the page's HTML contains the management key. |
+
+**Known issue.** The port is set by the command, not by a file. A plain `docker compose up -d` goes back to port 3000 and fails for as long as Windows keeps that port reserved. Either start it with `PORT=3300`, or put `PORT=3300` in `.env`.
