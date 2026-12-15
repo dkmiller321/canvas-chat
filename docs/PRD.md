@@ -715,3 +715,161 @@ Every new variable is optional, so an existing `.env` keeps working.
 - [ ] Which image and video models does `.env.example` suggest? ClipGen made its example stills with `bytedance-seed/seedream-5-5` and its clips with `alibaba/wan-3.0`.
 - [ ] Is the sidebar entry called "Video" or "Clips"?
 - [ ] Which comes next after v1.4: a `generate_video` tool in chat, editing the prompts by hand, length and resolution for each clip, or animating a failed clip again?
+
+## Addendum E — v1.5 OpenRouter usage (Dec 14, 2026)
+
+**Status: accepted by the owner on Dec 14, 2026**, by creating the management key and asking for the build. The scenarios are in `docs/E2E_TESTS.md` §8. The open questions at the end are still open, except the first; the build uses the defaults written here until the owner answers them.
+
+Requested by the owner: "a open router tracker so the user, which is me, can see my credits in open router, and then maybe see any other useful information".
+
+This addendum adds one page module, Usage. It shows what OpenRouter reports about the owner's account and key: the balance, what was spent, and which models the money went to. It is the second module built on the structure of Addendum D, and it uses no other module.
+
+The non-goals are unchanged.
+
+Scenarios E2E-87 onward and the mock account go in `docs/E2E_TESTS.md` §8. They must be written before any code.
+
+### What OpenRouter offers
+
+From OpenRouter's API reference, read on Dec 14, 2026.
+
+| Endpoint | Key it needs | What it returns |
+| --- | --- | --- |
+| `GET /api/v1/key` | The key the app already has | This key's spend today, this week, this month and in all. The key's own limit, what is left of it and when it resets. Free-model requests used today. The key's expiry date. |
+| `GET /api/v1/credits` | A management key | Credits bought and credits used, for the whole account. The balance is the difference. |
+| `GET /api/v1/activity` | A management key | The last 30 completed UTC days: one row for each day, model and provider, with cost, requests and tokens |
+
+- **The balance needs a second key.** The app's key can make model calls but cannot read the account's balance: OpenRouter answers 403. A management key can read the balance and the activity, and cannot make model calls. The owner creates one at `openrouter.ai/settings/management-keys`, and can make it read-only.
+- Without a management key, the page still shows everything in the first row.
+- All three are GET requests. The module never writes to OpenRouter.
+
+### Terms
+
+| Term | Meaning |
+| --- | --- |
+| App key | `OPENROUTER_API_KEY`, the key every model call already uses |
+| Management key | A second OpenRouter key that reads account data. It is optional. The owner keeps it in the Windows system variable `openrouter_manager_key`. |
+| Balance | Credits bought minus credits used, in US dollars |
+| Activity | OpenRouter's record of spend for each day, model and provider |
+
+### User stories
+
+| # | As a user, I want to… | So that… |
+| --- | --- | --- |
+| U24 | see my OpenRouter balance inside the app | I know whether I can afford the next eval run or clip without opening another site |
+| U25 | see what I spent today, this week and this month | I notice a costly day when it happens |
+| U26 | see which models the money went to | I know what to move to a cheaper model |
+| U27 | be warned when the balance is low | a run doesn't fail halfway for lack of credit |
+| U28 | be told what to set up when something is missing | I'm not left with an empty page |
+
+### The page
+
+The user opens **Usage** from the sidebar. The page has three sections.
+
+1. **Balance** (needs the management key). The balance, with credits bought and credits used. Below it, how long the balance lasts at the pace of the last 7 days. A warning when the balance is low.
+2. **This key** (the app key). Spend today, this week, this month and in all. The key's limit with what is left and when it resets, or "No limit". Free-model requests used today. The expiry date, when the key has one.
+3. **Last 30 days** (needs the management key). A bar for each day, and a table by model with cost, requests, and tokens in and out.
+
+Each section says when its numbers were read. A Refresh button reads them again.
+
+Without a management key, sections 1 and 3 are replaced by one note. It says what the key adds, where to create it, that a read-only key is enough, and which variable to set.
+
+### Requirements
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| T1 | A Usage page at `/usage`, opened from the sidebar. It is a page module and can be switched off with `DISABLED_MODULES=usage`. | P0 |
+| T2 | With the app key alone, the page shows this key's spend today, this week, this month and in all. It shows the key's limit, what is left of it and when it resets, or "No limit". When OpenRouter reports them, it shows the free-model requests used today and the key's expiry date. | P0 |
+| T3 | With a management key, the page shows the balance, with credits bought and credits used. | P0 |
+| T4 | With a management key, the page shows the last 30 days: the spend of each day, and a table by model with cost, requests, and tokens in and out, highest cost first, with totals. | P0 |
+| T5 | Without a management key, the page says what the key would add and how to set it up, and shows the rest. | P0 |
+| T6 | Both keys stay on the server. No response to the browser contains either key, in whole or in part, except the masked label OpenRouter itself returns. The module sends GET requests only. | P0 |
+| T7 | Each section fails on its own. A rejected key, a key without permission, a rate limit or an unreachable OpenRouter is shown in that section in plain words, and the other sections still load. | P0 |
+| T8 | Numbers are read when the page opens and when Refresh is clicked. The server keeps each answer for 60 seconds, so a reload does not call OpenRouter again. Refresh always does. Each section shows when its numbers were read. | P0 |
+| T9 | A warning is shown when the balance is below `LOW_BALANCE_USD`. A stronger one is shown when it is zero or below, which is when OpenRouter starts refusing calls. | P1 |
+| T10 | The balance section says how many days the balance lasts at the average daily spend of the last 7 completed days. It says nothing when that spend is zero. | P1 |
+| T11 | The 30 days narrowed to one day by clicking its bar | P2 |
+| T12 | The balance shown beside the sidebar entry, on every page | P2 |
+| T13 | Activity narrowed to the app key, to tell this app's spend from the rest of the account | P2 |
+| T14 | The cost of each chat reply, shown in the conversation | P2 |
+
+#### How the numbers are shown
+
+- Amounts are US dollars. Amounts under $1 are shown to three decimal places, as on the Evals page.
+- Days, weeks and months are UTC, as OpenRouter counts them. The page says so.
+- The 30 days are completed days, so today is not among them. Today's figure is the app key's "today" in section 2.
+- The table by model adds up the rows OpenRouter returns for that model across days and providers.
+- A field OpenRouter does not return is left out of the page. It is not shown as zero.
+
+### Stages
+
+| Stage | Scope | Done when |
+| --- | --- | --- |
+| 24. Usage engine | T2 to T4 and T6 to T8 on the server: the module, its two settings, the OpenRouter account client and its mock, the API. No page. | Through the API with the mock account: the key's numbers come back with the app key alone, and the balance and the 30 days with a management key. A section whose call fails carries its reason while the others answer. A second read within 60 seconds makes no call, and a refresh does. No response contains a key. With `DISABLED_MODULES=usage`, `/usage` and its API answer 404. |
+| 25. Usage page | T1, T5, T9 and T10, and the page for T2 to T4, T7 and T8. The `@smoke` scenario. | From the sidebar, the page shows the balance, the key's spend and the 30 days. Without a management key it shows the setup note and the key's spend. A balance under the line shows the warning. With a real key, the key's section loads real numbers. |
+
+### Data model
+
+None. The module has no tables and stores nothing. The 60-second cache is in the server's memory and is empty after a restart. `POST /api/test/reset` empties it and returns the mock account to its default.
+
+### Configuration
+
+Every new variable is optional, so an existing `.env` keeps working. A variable can be set in `.env` or in the system's environment. Windows ignores the case of a variable's name, so the owner's `openrouter_manager_key` is read as `OPENROUTER_MANAGER_KEY`. Compose passes the variable into the container from either place.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OPENROUTER_MANAGER_KEY` | empty | A management key, read-only is enough. With it the page shows the balance and the last 30 days. |
+| `LOW_BALANCE_USD` | 2 | The balance below which the page warns |
+| `DISABLED_MODULES` | empty | May now also name `usage` |
+
+### Non-functional requirements
+
+| Area | Requirement |
+| --- | --- |
+| Testability | With `MOCK_LLM=1` the account is a scripted fake and nothing is fetched from OpenRouter. Its default has a management key, a balance of $12.34 and fixed activity, so every number on the page can be asserted. A test-only route picks another script: no management key, a low balance, a negative balance, a key with a limit, a management key without permission, a rejected app key, a rate limit, and OpenRouter unreachable. |
+| Smoke cost | One `@smoke` scenario reads the real key's numbers. It costs nothing, so it runs with `RUN_SMOKE=1` alone. |
+| Latency | The page shows its numbers within 3 s of opening. The three calls run at the same time, each with a 10-second limit. |
+| Load on OpenRouter | At most three calls for one page open, none on a reload within 60 seconds, and one call in flight for each endpoint. The page does not poll. |
+| Security | Both keys stay on the server and never appear in a response, an error message or a log line. The module sends GET requests only. |
+| Privacy | Only the two keys go to OpenRouter, in request headers. Nothing the user wrote is sent. |
+| Deployment | No change: no table, no volume, no new service |
+| Accessibility | The chart's numbers are also in a table. Warnings and errors are announced in a live region. |
+| Dependencies | No new runtime dependency. The chart is drawn as plain SVG. |
+
+### Out of scope
+
+- Anything that writes to OpenRouter: buying credits, changing a key's limit, creating or deleting keys.
+- History beyond OpenRouter's 30 days. It would need the app to store a snapshot each day.
+- Alerts outside the page, such as email or desktop notifications.
+- Stopping an eval run or a clip because the balance is low.
+- The cost of each chat reply (T14), and the balance in the sidebar (T12).
+- Filters for organization and workspace accounts.
+- Providers other than OpenRouter.
+
+### Success metrics
+
+| Metric | Target | Measured by |
+| --- | --- | --- |
+| The balance on the page against openrouter.ai at the same moment | The same, to the cent | The owner, after hand-over |
+| Calls to OpenRouter for one page open | Three or fewer, and none on a reload within 60 seconds | The builder |
+| Responses to the browser that contain a key | 0 | The builder |
+| Files outside `src/modules/usage/` that the module needs | Its route files, the module list, the env file, `.env.example`, and one line in Compose that passes the management key into the container. Anything else is a gap in the module structure, to be recorded. | The builder |
+| Existing behaviour changed | None: every existing scenario passes with no spec edited | The builder |
+
+### Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| The app key cannot read `GET /api/v1/key` after all. The reference does not say which kind of key it takes. | Low | The reference's own example uses an ordinary key. The `@smoke` scenario checks it with the real key. If it is refused, the section says so. |
+| OpenRouter limits how often these endpoints are read, and gives no numbers | Medium | The 60-second cache, one call in flight for each endpoint, and no polling. A rate limit is shown in its section and tried again only on the next refresh. |
+| A management key can do more than the page needs | Medium | The README says to create it read-only. The module sends GET requests only, and the key never leaves the server. |
+| The reference has changed since this was written. Its pages had already moved once. | Medium | Read the current reference before stage 24. Unit tests cover the documented shapes, and the `@smoke` scenario a real answer. An unknown field is ignored and a missing one is left off the page. |
+| On an organization account, the 30 days include other members' spend | Low | The section is titled as the whole account's spend. Filters are out of scope. |
+| The numbers lag openrouter.ai by a few minutes | Low | Each section shows when it was read, and Refresh reads again. |
+| Mock mode reaches the owner's real account | Low | Mock mode never fetches. A unit test fails if the account client calls `fetch` with `MOCK_LLM=1`. |
+
+### Open questions
+
+- [x] Will the owner create a management key? Yes: created on Dec 14, 2026, and kept in the system variable `openrouter_manager_key`.
+- [ ] Is the sidebar entry called "Usage", "Credits" or "OpenRouter"?
+- [ ] Is $2.00 the right line for the low-balance warning?
+- [ ] Which comes next after v1.5: the balance in the sidebar (T12), this app's spend apart from the rest of the account (T13), the cost of each chat reply (T14), or a warning on the Evals and Video pages before a step the balance cannot cover?

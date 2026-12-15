@@ -694,3 +694,161 @@ These cannot be shown through the browser or the mocks, so each needs a unit tes
 - `Range` header parsing for the video route.
 
 V19 and V20 are P2 and have no scenario.
+
+## 8. Addendum E — v1.5 stages 24–25 (OpenRouter usage)
+
+Same rules as above. The terms app key, management key, balance and activity are defined in PRD Addendum E. Below, **today** is the current UTC date, and **day N** is the UTC date N days before today, so day 1 is yesterday. Dollar amounts are compared to within a tenth of a cent.
+
+### 8.1 Harness
+
+**Pinned settings.** When Playwright starts the dev server itself, it also sets `LOW_BALANCE_USD=2`. A server started by hand for the suite (`BASE_URL`) must use the same value.
+
+**Mock account.** With `MOCK_LLM=1`, the account is a scripted fake (§8.4) and nothing is fetched from OpenRouter. Whether there is a management key is part of the script, whatever `OPENROUTER_MANAGER_KEY` holds. The default script has one.
+
+**Reset.** `POST /api/test/reset` also empties the Usage cache, sets the call counters to zero and returns the mock account to its default script.
+
+**Switched-off run.** `MODULES_OFF=1` now starts the server with `DISABLED_MODULES=evals,video,usage`. E2E-68 is unchanged and runs beside E2E-91.
+
+**Test-only routes.** Like the reset, these answer 404 unless `MOCK_LLM=1`.
+
+| Endpoint | Behaviour |
+|---|---|
+| `POST /api/test/usage/account` | Body `{ script }`, one of the script names of §8.4. Picks the mock account's script and empties the Usage cache, so the next read shows it. The call counters are kept. Returns 200; 400 with `{ error }` for an unknown name. |
+| `GET /api/test/usage/calls` | `{ key, credits, activity }`: how many calls the mock account has received for each of OpenRouter's three endpoints since the last reset. A call counts whether it succeeds or fails. |
+
+**Stage 24 has no page.** Its specs use the API only. In the MCP walkthrough, make the same calls with `fetch` from a page of the app. Until stage 25 the module has no sidebar entry, and its `page` in `GET /api/modules` is null.
+
+### 8.2 API
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/usage` | `{ key, balance, activity }`, always with 200. Each is a section: `{ status: "ok", readAt, data }`, `{ status: "setup" }` when it needs a management key and there is none, or `{ status: "error", readAt, code, message }`. `readAt` is when the section's numbers were read from OpenRouter, as an ISO time. An answer is kept for 60 seconds, errors included, so a second request within that time calls nothing and returns the same `readAt`. |
+| `POST /api/usage/refresh` | Reads every section from OpenRouter again, whatever is kept, and returns the same body as the GET. |
+
+The `data` of each section:
+
+| Section | `data` |
+|---|---|
+| `key` | `{ label, spend: { today, week, month, total }, limit, freeRequests, expiresAt }`. `label` is the masked label OpenRouter returns. `limit` is `{ usd, remaining, reset }`, or null for a key with no limit; `reset` is `daily`, `weekly`, `monthly` or null. `freeRequests` is `{ used, limit }` for today, or null when OpenRouter does not report it. `expiresAt` is an ISO time or null. The `key` section is never `setup`. |
+| `balance` | `{ bought, used, remaining, level, lowLine, runwayDays }`. `remaining` is `bought` − `used`. `lowLine` is `LOW_BALANCE_USD`. `level` is `empty` when `remaining` is zero or below, `low` when it is below `lowLine`, otherwise `ok`. `runwayDays` is `remaining` divided by the average daily spend of days 1 to 7, rounded down; it is null when that spend is zero, when `remaining` is zero or below, or when the activity could not be read. |
+| `activity` | `{ from, to, days, models, total }`. `from` is day 30 and `to` is day 1, as `YYYY-MM-DD`. `days` has 30 entries, oldest first: `[{ date, usd }]`; a day with no spend has `usd` 0. `models` adds up the rows of each model across days and providers, highest cost first: `[{ model, usd, requests, promptTokens, completionTokens }]`. `total` has the same four sums over all models. |
+
+An error's `code` is `key_rejected` (OpenRouter answered 401), `no_permission` (403), `rate_limited` (429), `unreachable` (no answer within 10 s) or `provider_error` (anything else). Its `message` is one or two plain sentences.
+
+Every `/api/usage/*` and `/api/test/usage/*` route answers 404 while the module is switched off.
+
+### 8.3 Selectors
+
+| testid | Element |
+|---|---|
+| `usage-link` | Sidebar link to `/usage` (from stage 25) |
+| `usage-refresh` | Reads every section again. Disabled while it is reading. |
+| `usage-balance` | The balance section; has `data-status` (`ok` or `error`) and, when `ok`, `data-usd`. Absent when there is no management key. |
+| `usage-balance-bought` / `usage-balance-used` | Credits bought and credits used; each has `data-usd` |
+| `usage-runway` | How long the balance lasts; has `data-days`. Absent when `runwayDays` is null. |
+| `usage-low-balance` | The low-balance warning; has `data-level` (`low` or `empty`). Absent at level `ok`. |
+| `usage-setup` | The note shown in place of the balance and the 30 days when there is no management key |
+| `usage-key` | The app key's section; has `data-status` (`ok` or `error`) |
+| `usage-key-label` | The key's masked label |
+| `usage-spend-today` / `usage-spend-week` / `usage-spend-month` / `usage-spend-total` | The key's spend; each has `data-usd` |
+| `usage-key-limit` | The key's limit; has `data-usd` and `data-remaining`, or contains `No limit` |
+| `usage-free-requests` | Free-model requests today; has `data-used` and `data-limit`. Absent when not reported. |
+| `usage-key-expiry` | When the key expires. Absent for a key with no expiry. |
+| `usage-activity` | The 30-day section; has `data-status` (`ok` or `error`). Absent when there is no management key. |
+| `usage-day` | One day's bar (30), oldest first; has `data-date` and `data-usd` |
+| `usage-model-row` | One model's row in the table (multiple), highest cost first; has `data-model`, `data-usd` and `data-requests` |
+| `usage-activity-total` | The table's total; has `data-usd` |
+| `usage-activity-empty` | Shown in place of the table when no model has any spend |
+| `usage-error` | Inside a section whose read failed; has `data-code` |
+| `usage-read-at` | Inside each section that was read; has `data-time`, the section's `readAt` |
+
+Amounts of $1 or more are shown with two decimals, for example `$12.34`. Smaller amounts are shown with three, for example `$0.420`. A negative amount starts with a minus sign, for example `-$0.250`. Counts of requests and tokens use thousands separators, for example `70,000`.
+
+### 8.4 Mock scripts
+
+The script is picked with `POST /api/test/usage/account`. Every script is S47 with the changes listed.
+
+| Script | Name | Mock account |
+|---|---|---|
+| S47 | `default` | **Key:** label `sk-or-v1-moc...key`; spend 0.42 today, 3.10 this week, 9.87 this month and 41.50 in all; no limit; free requests 12 of 1000; no expiry. **Credits:** 50.00 bought and 37.66 used. **Activity:** the rows below. |
+| S48 | `no-management-key` | There is no management key. The credits and the activity are never called. |
+| S49 | `low-balance` | 48.50 used, so the balance is 1.50 |
+| S50 | `negative-balance` | 50.25 used, so the balance is −0.25 |
+| S51 | `key-limit` | The key has a limit of 20.00 with 10.13 left, resetting `monthly`, and expires at `2027-06-30T00:00:00.000Z` |
+| S52 | `management-forbidden` | The credits and the activity answer 403 |
+| S53 | `key-rejected` | The key's call answers 401 |
+| S54 | `rate-limited` | The activity answers 429 |
+| S55 | `unreachable` | Every call fails without an answer |
+| S56 | `quiet` | The activity has no rows |
+
+**The activity rows of S47.** Token counts are prompt and completion.
+
+| Days | Model | Provider | Cost | Requests | Tokens |
+|---|---|---|---|---|---|
+| 1 to 7, each day | `mock/alpha` | Mock One | 0.30 | 10 | 10,000 and 2,000 |
+| 2 and 5, each day | `mock/video` | Mock One | 0.70 | 1 | none |
+| 10 | `mock/beta` | Mock One | 0.15 | 3 | 3,000 and 600 |
+| 10 | `mock/beta` | Mock Two | 0.10 | 2 | 2,000 and 400 |
+| 20 | `mock/beta` | Mock One | 0.25 | 5 | 5,000 and 1,000 |
+
+So the 30 days total 4.00 over 82 requests, with 80,000 prompt tokens and 16,000 completion tokens. Days 1 to 7 total 3.50, which is 0.50 a day, so the default balance of 12.34 lasts 24 days and the low balance of 1.50 lasts 3.
+
+### 8.5 Scenarios
+
+"Pick" means `POST /api/test/usage/account` with that script name, which must return 200. "The calls" are the three counters of `GET /api/test/usage/calls`.
+
+**Stage 24 — Usage engine**
+
+**E2E-87 @stage24 the key's numbers (T2, T5).** `GET /api/modules` lists `usage`, switchable, with no tools and no artifact kinds. `GET /api/usage` returns 200. `key.status` is `ok` with a `readAt`. Its label is `sk-or-v1-moc...key`, its spend is 0.42 today, 3.1 this week, 9.87 this month and 41.5 in all, `limit` is null, `freeRequests` is 12 of 1000 and `expiresAt` is null. Pick `no-management-key`: `balance.status` and `activity.status` are `setup`, and the key's numbers are the same. Pick `key-limit`: `limit` is `{ usd: 20, remaining: 10.13, reset: "monthly" }` and `expiresAt` is `2027-06-30T00:00:00.000Z`. Posting the script `nonsense` returns 400.
+
+**E2E-88 @stage24 the balance and the 30 days (T3, T4, T9, T10).**
+- `balance.status` is `ok`: `bought` 50, `used` 37.66, `remaining` 12.34, `level` `ok`, `lowLine` 2 and `runwayDays` 24.
+- `activity.status` is `ok`: `from` is day 30 and `to` is day 1. `days` has 30 entries with consecutive dates, the first day 30 and the last day 1. Day 1 has 0.3, days 2 and 5 have 1, days 10 and 20 have 0.25, and day 30 has 0. The 30 add up to 4.
+- `models` is `mock/alpha` (2.1, 70 requests, 70000 and 14000 tokens), then `mock/video` (1.4, 2 requests, no tokens), then `mock/beta` (0.5, 10 requests, 10000 and 2000 tokens). `total` is 4, 82 requests, 80000 and 16000 tokens.
+- Pick `low-balance`: `remaining` 1.5, `level` `low`, `runwayDays` 3.
+- Pick `negative-balance`: `remaining` −0.25, `level` `empty`, `runwayDays` null.
+- Pick `quiet`: `activity.status` is `ok` with 30 days of 0, no models and a total of 0. `remaining` is 12.34 and `runwayDays` is null.
+
+**E2E-89 @stage24 each section fails on its own (T7).**
+- Pick `management-forbidden`: `GET /api/usage` returns 200. `balance` and `activity` are `error` with code `no_permission`, each with a `readAt` and a non-empty `message`. `key.status` is `ok`.
+- Pick `key-rejected`: `key` is `error` with code `key_rejected`. `balance.remaining` is 12.34 and `activity.status` is `ok`.
+- Pick `rate-limited`: `activity` is `error` with code `rate_limited`. `balance.status` is `ok` with `runwayDays` null. `key.status` is `ok`.
+- Pick `unreachable`: all three are `error` with code `unreachable`.
+- No `message` above contains `sk-or-`.
+
+**E2E-90 @stage24 the cache and refresh (T8).** The calls are all 0. `GET /api/usage`: the calls are all 1. A second `GET /api/usage`: the calls are still 1, and the three `readAt` are unchanged. `POST /api/usage/refresh` returns 200 with the three sections: the calls are all 2, and each `readAt` is later than before. Pick `no-management-key` and `GET /api/usage`: the calls are 3 for the key and 2 for the other two. Pick `unreachable` and `GET /api/usage` twice: both answers are the same, and the calls grew by one each, not two. After `POST /api/test/reset` the calls are all 0 and `balance.remaining` is 12.34.
+
+**E2E-91 @stage24 @modules-off Usage switched off (T1).** On a server started with `DISABLED_MODULES=evals,video,usage`: `usage` is in `GET /api/modules` and is not enabled. On `/` there is no `usage-link`. `GET /usage`, `GET /api/usage`, `POST /api/usage/refresh`, `GET /api/test/usage/calls` and `POST /api/test/usage/account` each answer 404. `POST /api/test/reset` returns 200.
+
+**Stage 25 — Usage page**
+
+**E2E-92 @stage25 the page (T1, T2, T3, T10, U24, U25).** `usage` has the page `/usage` in `GET /api/modules`. On `/`, click `usage-link`: the URL ends in `/usage`, and the link has `data-module-id` `usage`. The page has one `h1`.
+- `usage-balance` has `data-status` `ok` and `data-usd` 12.34, and contains `$12.34`. `usage-balance-bought` has `data-usd` 50 and `usage-balance-used` has 37.66. `usage-runway` has `data-days` 24 and contains `24 days`. There is no `usage-low-balance` and no `usage-setup`.
+- `usage-key` has `data-status` `ok`, and `usage-key-label` contains `sk-or-v1-moc...key`. `usage-spend-today` has `data-usd` 0.42 and contains `$0.420`. `usage-spend-week` has 3.1 and contains `$3.10`. `usage-spend-month` has 9.87 and `usage-spend-total` has 41.5. `usage-key-limit` contains `No limit`. `usage-free-requests` has `data-used` 12 and `data-limit` 1000. There is no `usage-key-expiry`.
+- There are three `usage-read-at`, each with a `data-time` within the last two minutes.
+
+**E2E-93 @stage25 the 30 days (T4, U26).** On `/usage`, `usage-activity` has `data-status` `ok`. There are 30 `usage-day`: the first has `data-date` day 30, the last has day 1 and `data-usd` 0.3, and the one for day 2 has `data-usd` 1. There are three `usage-model-row`, in order: `mock/alpha` with `data-usd` 2.1 and `data-requests` 70, containing `70,000` and `14,000`; `mock/video` with 1.4 and 2; `mock/beta` with 0.5 and 10. `usage-activity-total` has `data-usd` 4 and contains `$4.00`. Pick `quiet` and click `usage-refresh`: `usage-activity-empty` is visible, and there is no `usage-model-row` and no `usage-runway`. `usage-balance` still has `data-usd` 12.34.
+
+**E2E-94 @stage25 without a management key (T5, U28).** Pick `no-management-key` and open `/usage`: `usage-setup` is visible and contains `OPENROUTER_MANAGER_KEY` and `openrouter.ai/settings/management-keys`. There is no `usage-balance`, no `usage-activity` and no `usage-low-balance`. `usage-spend-today` has `data-usd` 0.42. Pick `default` and click `usage-refresh`: `usage-setup` is gone, and `usage-balance` has `data-usd` 12.34.
+
+**E2E-95 @stage25 a low balance, and the key's limit (T2, T9, U27).** Pick `low-balance` and open `/usage`: `usage-low-balance` is visible with `data-level` `low`, `usage-balance` has `data-usd` 1.5, and `usage-runway` has `data-days` 3. Pick `negative-balance` and click `usage-refresh`: `usage-low-balance` has `data-level` `empty`, `usage-balance` has `data-usd` −0.25 and contains `-$0.250`, and there is no `usage-runway`. Pick `key-limit` and click `usage-refresh`: there is no `usage-low-balance`. `usage-key-limit` has `data-usd` 20 and `data-remaining` 10.13 and contains `monthly`. `usage-key-expiry` contains `2027`.
+
+**E2E-96 @stage25 errors and Refresh (T7, T8).** Pick `management-forbidden` and note the calls. Open `/usage`: each of the calls is one higher. `usage-balance` has `data-status` `error`, with a `usage-error` whose `data-code` is `no_permission`; so has `usage-activity`. `usage-spend-today` has `data-usd` 0.42. Reload: the calls are unchanged. Pick `unreachable` and click `usage-refresh`: each of the three sections has a `usage-error` with `data-code` `unreachable`, the calls are one higher again, and `usage-refresh` is enabled. Keep the `data-time` of the key's `usage-read-at`. Pick `default` and click `usage-refresh`: there is no `usage-error`, `usage-balance` has `data-usd` 12.34, and the key's `usage-read-at` has a later `data-time`.
+
+**Smoke — real account**
+
+**SMOKE-7 @smoke the real key's usage (T2, T3, T6).** It only reads, so it costs nothing and runs with `RUN_SMOKE=1` alone. `GET /api/usage` returns 200. `key.status` is `ok`: the label is not empty, and the four spend amounts are numbers of 0 or more. When the test's environment has `OPENROUTER_MANAGER_KEY`: `balance.status` is `ok`, with `remaining` equal to `bought` − `used`; and `activity.status` is `ok` with 30 days. When it has none, both are `setup`. The response text contains neither key.
+
+### 8.6 Covered by unit tests, not E2E
+
+These cannot be shown through the browser or the mock account, so each needs a unit test before its stage is done:
+
+- The real account client sends three GET requests and nothing else: the key's call with the app key, the credits and the activity with the management key, each as a bearer token (T6).
+- It reads OpenRouter's documented answers. A field it does not know is ignored, and a missing optional field becomes null, not zero.
+- Each failure becomes its code: 401, 403, 429, another status, an unreadable body, a network error, and no answer within 10 seconds. No message, whatever OpenRouter's body says, contains either key (T6, T7).
+- The sums of the activity: by day with empty days filled in, by model across days and providers, the order by cost, and the totals (T4).
+- `level` at the edges: exactly zero is `empty`, and exactly `LOW_BALANCE_USD` is `ok`. `runwayDays` for zero spend, a zero or negative balance, and activity that could not be read (T9, T10).
+- The cache: an answer is reused for 60 seconds and read again after that; an error is kept as well; two requests at the same moment make one call for each endpoint; a refresh always calls (T8).
+- With `MOCK_LLM=1`, `fetch` is never called.
+- `OPENROUTER_MANAGER_KEY` and `LOW_BALANCE_USD` are optional. A negative or non-numeric `LOW_BALANCE_USD` fails env validation with a message that names it.
+- The boundary rule and the off switch of §7.6 cover the Usage module: its route files go through its gate, and it imports no other module.

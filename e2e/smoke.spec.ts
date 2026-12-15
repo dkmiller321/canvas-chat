@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { artifactIdOfCard, getArtifact, sceneLabels, send } from "./helpers";
 import { animate, fetchBytes, startClip, videoStatus, waitForClip } from "./video-helpers";
+import { ok, type Usage } from "./usage-helpers";
 
 // Real model, manual only: needs RUN_SMOKE=1 and OPENROUTER_API_KEY. No database reset between steps.
 test.skip(
@@ -102,4 +103,28 @@ test("SMOKE-6 @smoke one real clip", async ({ request }) => {
   expect(video.subarray(4, 8).toString("latin1")).toBe("ftyp");
   expect(done.cost.total).toBeGreaterThan(0);
   expect(done.cost.total).toBeLessThanOrEqual(0.7);
+});
+
+test("SMOKE-7 @smoke the real key's usage", async ({ request }) => {
+  // It only reads the account, so it costs nothing.
+  const res = await request.get("/api/usage");
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  const usage = JSON.parse(text) as Usage;
+
+  const key = ok(usage.key);
+  expect(key.label.trim()).not.toBe("");
+  for (const amount of Object.values(key.spend)) expect(amount).toBeGreaterThanOrEqual(0);
+
+  const managerKey = process.env.OPENROUTER_MANAGER_KEY ?? "";
+  if (managerKey) {
+    const balance = ok(usage.balance);
+    expect(balance.remaining).toBeCloseTo(balance.bought - balance.used, 2);
+    expect(ok(usage.activity).days).toHaveLength(30);
+    expect(text).not.toContain(managerKey);
+  } else {
+    expect(usage.balance).toEqual({ status: "setup" });
+    expect(usage.activity).toEqual({ status: "setup" });
+  }
+  expect(text).not.toContain(process.env.OPENROUTER_API_KEY);
 });

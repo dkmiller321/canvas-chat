@@ -16,7 +16,8 @@ const mockEnv = {
   CLIP_RESOLUTION: "720p",
   VIDEO_DAILY_CAP_USD: "5",
   MEDIA_DIR: ".e2e-media",
-  DISABLED_MODULES: modulesOff ? "evals,video" : "",
+  LOW_BALANCE_USD: "2",
+  DISABLED_MODULES: modulesOff ? "evals,video,usage" : "",
 };
 
 export default defineConfig({
