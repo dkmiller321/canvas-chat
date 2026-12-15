@@ -35,6 +35,13 @@ const schema = z
     CLIP_RESOLUTION: orDefault(z.string().default("720p")),
     VIDEO_DAILY_CAP_USD: orDefault(z.coerce.number().nonnegative().default(5)),
     MEDIA_DIR: orDefault(z.string().default("./data/media")),
+    OPENROUTER_MANAGER_KEY: z.string().optional().default(""),
+    LOW_BALANCE_USD: orDefault(
+      z.coerce
+        .number({ error: "LOW_BALANCE_USD must be a number" })
+        .nonnegative({ error: "LOW_BALANCE_USD must be 0 or more" })
+        .default(2),
+    ),
     HOST: z.string().default("127.0.0.1"),
     PORT: z.coerce.number().int().positive().default(3000),
   })
@@ -58,6 +65,9 @@ const schema = z
       clipResolution: e.CLIP_RESOLUTION.trim(),
       videoDailyCapUsd: e.VIDEO_DAILY_CAP_USD,
       mediaDir: e.MEDIA_DIR,
+      /** The Usage module (PRD Addendum E). An empty management key means "not set". */
+      openRouterManagerKey: e.OPENROUTER_MANAGER_KEY.trim(),
+      lowBalanceUsd: e.LOW_BALANCE_USD,
       host: e.HOST,
       port: e.PORT,
     };

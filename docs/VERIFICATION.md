@@ -851,3 +851,38 @@ The page scenarios (E2E-77 to E2E-85) were walked through the page. The engine s
 6. The known issues of v1.3 (the estimate for a model that fails often, polling for progress) are unchanged.
 
 **To use v1.4 on the owner's stack:** `docker compose up -d --build`. The one new migration, `0003_video_clips`, adds the Video tables at startup and changes no existing table. Compose creates the new `media` volume. This was not run on the owner's stack. Video needs `OPENROUTER_API_KEY`; without it the page lists what is missing.
+
+## Stage 24 — Usage engine (2026-12-14)
+
+**Built.** The Usage module (`src/modules/usage/`), without its page: the fifth entry in the module list, switchable with `DISABLED_MODULES=usage`, using no other module and owning no table. It reads the owner's OpenRouter account through one `Account` interface with two implementations: the real client (three GET requests: `/key` with the app key, `/credits` and `/activity` with the management key) and the scripted mock account of `docs/E2E_TESTS.md` §8.4, which stands in while `MOCK_LLM=1` and never fetches. On top of it: the sums (30 zero-filled UTC days, models across days and providers, totals, the balance level and how long it lasts), a reader that keeps each endpoint's answer for 60 seconds with one call in flight, and the routes `GET /api/usage`, `POST /api/usage/refresh`, `POST /api/test/usage/account` and `GET /api/test/usage/calls`. Two settings were added to `src/lib/env.ts` and `.env.example`: `OPENROUTER_MANAGER_KEY` and `LOW_BALANCE_USD`.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 564 passed in 48 files (68 new: the client, the sums, the reader, the mock account, the env settings) |
+| `pnpm test:e2e --grep @stage24` (fresh dev server, throwaway Postgres) | 4 passed (21.8 s), first run |
+| `pnpm test:e2e --grep-invert @stage25` (stages 0 to 24, fresh dev server, throwaway Postgres) | 89 passed (5.8 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68 and E2E-91, `DISABLED_MODULES=evals,video,usage`) | 2 passed (22.4 s) |
+
+The E2E runs were made before the last two unit assertions and the `.env.example` lines were added; no application code changed after them. No spec file was edited in this stage (`git status e2e docs/E2E_TESTS.md docs/PRD.md` is empty).
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`; the API was called with `fetch` from the open page, since this stage has no page of its own):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-87 the key's numbers | pass | `/api/modules` lists `usage`: no page, switchable, enabled, no tools and no artifact kinds. `GET /api/usage` is 200; the key has the label `sk-or-v1-moc...key`, spend 0.42 / 3.1 / 9.87 / 41.5, no limit, free requests 12 of 1000, no expiry. With `no-management-key` the balance and the activity are `{ status: "setup" }`, the key is still read, and only the key call was made (calls 2, 1, 1). With `key-limit` the limit is 20 with 10.13 left, `monthly`, and the expiry is `2027-06-30T00:00:00.000Z`. An unknown script and a missing body are refused with 400 and the list of scripts. |
+| E2E-88 the balance and the 30 days | pass | Bought 50, used 37.66, left 12.34, level `ok`, line 2, 24 days. The range runs from day 30 to day 1 in 30 entries, oldest first. Days 1, 3 and 7 have 0.3; days 2 and 5 have 1; days 10 and 20 have 0.25; days 8 and 30 have 0; the days add up to 4. Models in order: `mock/alpha` 2.1 (70 requests, 70,000 and 14,000 tokens), `mock/video` 1.4 (2 requests, no tokens), `mock/beta` 0.5 (10 requests, 10,000 and 2,000). Total 4, 82 requests, 80,000 and 16,000. `low-balance`: 1.5 left, `low`, 3 days. `negative-balance`: -0.25, `empty`, no days. `quiet`: no models, every day 0, total 0, balance still 12.34 and no days. |
+| E2E-89 each section fails on its own | pass | `management-forbidden`: key read, balance and activity `no_permission`. `key-rejected`: key `key_rejected`, the other two read. `rate-limited`: activity `rate_limited`, the other two read. `unreachable`: all three `unreachable`. Every response was 200, every failed section had a time, and no message contained `sk-or-`. The messages are in plain words, for example "OpenRouter rejected the app key. Check OPENROUTER_API_KEY." |
+| E2E-90 the cache and refresh | pass | Calls after reset 0, 0, 0; after the first `GET` 1, 1, 1; after the second 1, 1, 1 with the same three times; after `POST /api/usage/refresh` 2, 2, 2 with later times; after `no-management-key` and a `GET` 3, 2, 2; after `default` and a `GET` 4, 3, 3; after reset 0, 0, 0. `GET /api/usage/refresh` is 405. |
+| E2E-91 Usage switched off | pass | A second dev server with `DISABLED_MODULES=evals,video,usage`: `usage` is listed as not enabled, the sidebar has no module link, and `/usage`, `/api/usage`, `POST /api/usage/refresh`, `/api/test/usage/calls` and `POST /api/test/usage/account` all answer 404. `POST /api/test/reset` and `/api/health` answer 200. |
+
+**The real account, by hand.** A dev server was started with `MOCK_LLM=0` and with the management key copied from the owner's Windows system variable into the server's environment under its lowercase name, `openrouter_manager_key`. Neither key was printed or written anywhere. `GET /api/usage` answered 200 with all three sections read: the key's masked label, its four spend windows, a limit and an expiry date; the balance, equal to credits bought less credits used; and 30 days with six models. The response text contained neither the management key nor its first 12 characters. This shows that the lowercase Windows name is read as `OPENROUTER_MANAGER_KEY`, and that OpenRouter's answers have the shape the client expects. The amounts are the owner's and are not recorded here.
+
+**Not run in this stage.** The `@smoke` suite (SMOKE-7 needs the page of stage 25 to be worth running once); it runs in final acceptance.
+
+**Defects found and fixed.** None. Two older unit tests got new expectations because they describe the module list: it now has five modules, and `usage` declares no link to another module.
+
+**Surprises.** The key the app uses is one of several on the account: its total spend is a small part of the account's used credits. The 30 days are therefore the whole account's, on every key, while the key section is this app's key alone. The page of stage 25 says so in each section (DECISIONS #105).

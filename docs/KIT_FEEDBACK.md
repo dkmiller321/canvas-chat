@@ -305,3 +305,14 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 82. **[workflow] Success metrics that need real spending stay open at acceptance.** Four of the seven metrics of this version need a real clip, and the builder may not spend money unasked.
     - *Kit change:* have the PRD mark each success metric as "measured by the builder" or "measured by the owner after hand-over", and have the final summary list the second kind as the owner's first steps.
+
+### 2026-12-14 · v1.5 usage engine (stage 24)
+
+83. **[contract] A fake account with named scripts and a call counter made the cache testable.** The scenarios pick a script through a test-only route and read how many calls each endpoint received, so "a reload does not call OpenRouter again" is asserted, not assumed. All four API scenarios passed on the first run.
+    - *Kit change:* for any module that reads an outside service, have the E2E contract define a scripted fake with named scripts, a route that picks one, and a route that reports the calls made.
+
+84. **[docs] The provider's API pages were not where memory put them.** Four guessed URLs answered 404; the right pages were found through the docs index file. The real account then answered in the documented shape on the first try.
+    - *Kit change:* have the kit tell the builder to start from a provider's docs index (`llms.txt` or the sitemap), to write the date the reference was read beside the client, and to make one read-only call against the real service before the stage is recorded.
+
+85. **[env] The owner put the key in a Windows system variable, in lowercase.** A session that is already running does not see a new system variable, Windows ignores the case of the name, and a Linux container does not. The builder had to copy the value into each server it started, without printing it.
+    - *Kit change:* have the kickoff prompt say that secrets go in `.env` under the exact upper-case name, and have the builder check that a secret is present by its length, never by its value.

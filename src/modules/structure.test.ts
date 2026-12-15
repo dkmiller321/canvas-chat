@@ -170,7 +170,7 @@ describe("the import rule between modules (MOD4, MOD8)", () => {
   });
 
   it("is kept by every file under src", () => {
-    expect(bounded.map((m) => m.id)).toEqual(["chat", "diagrams", "evals", "video"]);
+    expect(bounded.map((m) => m.id)).toEqual(["chat", "diagrams", "evals", "video", "usage"]);
     expect(tree.length).toBeGreaterThan(100);
     // The walk does see the imports the rule is about.
     expect(tree.find((f) => f.path === MODULE_LIST)?.imports).toContain("src/modules/evals/module");
@@ -183,6 +183,7 @@ describe("the import rule between modules (MOD4, MOD8)", () => {
       diagrams: [],
       evals: ["chat", "diagrams"],
       video: [],
+      usage: [],
     });
   });
 

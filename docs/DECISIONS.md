@@ -135,3 +135,21 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 96. **Chat's sidebar section comes from Chat.** New chat, the search box and the conversation list are a component the Chat declaration hands to the shell. The state they share with the chat page (the new-chat key and "the list changed") moved from a React context in the shell's layout to a small store in Chat, read with `useSyncExternalStore`, so the shell's layout no longer names a chat feature. One visible detail changed: the `aside` is now labelled "Sidebar" and the list inside it "Conversations"; before, the `aside` itself was labelled "Conversations". No spec reads either label.
 
 97. **What tools share is in core.** `ToolError`, the check that an artifact belongs to the conversation, and the `EditOutput` type are in `src/lib/tools/shared.ts`; the one-retry rule is in `src/lib/llm/call-limits.ts`; the export browser is `src/lib/chromium.ts`; `sleep` is in `src/lib/utils.ts`. Each was in a Chat file that Diagrams, Evals or Video imported.
+
+98. **Usage reads the account through one interface with two implementations.** `Account` (`src/modules/usage/account.ts`) has three reads: the key, the credits and the activity. The real one calls OpenRouter; the scripted one is used whenever `MOCK_LLM=1` and holds the numbers of `docs/E2E_TESTS.md` §8.4. The real account is not even constructed in mock mode, and a unit test checks that no script causes a fetch. Video's OpenRouter client was not reused: a module may import another only through a declared link, and the PRD declares none for Usage.
+
+99. **A failed read's message is written by the app, never taken from OpenRouter.** The client maps a status to one of five codes and the code to a fixed sentence that names the variable to check. OpenRouter's error body is not read, and a network error's cause is dropped, since either could quote a request header. A unit test feeds the client answers that quote both keys back and finds neither in any message (T6).
+
+100. **Each of OpenRouter's three endpoints has its own kept answer and at most one call in flight.** An answer is reused for 60 seconds from the time it arrived. A failure the page explains is kept like an answer, so a rejected key is not retried on every reload. A request that arrives while a call is in flight shares that call, a Refresh included: its answer is as fresh as a second call's would be. An error that is not one of the five codes is a bug: it is not caught, not kept, and reaches the route's handler.
+
+101. **The 30 days end on the UTC day before the activity was read.** A row for another day, such as one OpenRouter might return for today, belongs to no bar and to no sum, so the bars, the table and the total always agree.
+
+102. **Sums of dollars are rounded to a millionth.** 50 less 37.66 is 12.340000000000003 in binary floating point; the response says 12.34. A millionth of a dollar is far below anything the page shows.
+
+103. **A number OpenRouter leaves out is null, not zero.** The key's spend today, this week and this month, its limit, what is left of it and the free-request count are optional in the client, and the page leaves out what is null. The mock account always has them, so the contract of §8.2 holds as written. A row of the activity without token counts, as a video model's rows are, adds nothing to the token sums.
+
+104. **`LOW_BALANCE_USD=0` switches the low-balance warning off.** No balance is below zero without also being empty, so only the "used up" warning remains. A negative or non-numeric value fails env validation with a message that names the variable.
+
+105. **The page says whose numbers each section holds.** The key section is the one key this app uses. The balance and the 30 days are the whole account, on every key. The owner's account has several keys, so the two differ by a lot.
+
+106. **The management key's variable is `OPENROUTER_MANAGER_KEY`, after the name the owner gave it.** Windows reads environment names without regard to case, so the owner's `openrouter_manager_key` system variable is found as it is; this was checked by hand. A Linux container is case-sensitive, so Docker Compose passes the variable into the container under the upper-case name (stage 25).

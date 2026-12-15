@@ -102,7 +102,37 @@ describe("parseEnv", () => {
     ["CLIP_SECONDS", "2.5"],
     ["VIDEO_DAILY_CAP_USD", "-1"],
     ["VIDEO_DAILY_CAP_USD", "lots"],
+    ["LOW_BALANCE_USD", "-1"],
+    ["LOW_BALANCE_USD", "some"],
   ])("refuses %s=%s", (name, value) => {
     expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", [name]: value })).toThrow(/Invalid environment/);
+  });
+
+  it("gives the usage settings their defaults, also when a variable is set to nothing", () => {
+    const defaults = { openRouterManagerKey: "", lowBalanceUsd: 2 };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1" })).toMatchObject(defaults);
+    const empty = { OPENROUTER_MANAGER_KEY: "", LOW_BALANCE_USD: "" };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", ...empty })).toMatchObject(defaults);
+  });
+
+  it("reads the usage settings, and takes a line of 0 as no low-balance warning", () => {
+    const e = parseEnv({
+      DATABASE_URL: DB,
+      MOCK_LLM: "1",
+      OPENROUTER_MANAGER_KEY: " sk-or-v1-manager ",
+      LOW_BALANCE_USD: "7.5",
+    });
+    expect(e).toMatchObject({ openRouterManagerKey: "sk-or-v1-manager", lowBalanceUsd: 7.5 });
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", LOW_BALANCE_USD: "0" }).lowBalanceUsd).toBe(0);
+  });
+
+  it("names LOW_BALANCE_USD when it cannot be read", () => {
+    for (const value of ["-1", "some"]) {
+      expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", LOW_BALANCE_USD: value })).toThrow(/LOW_BALANCE_USD/);
+    }
+  });
+
+  it("lets usage be switched off", () => {
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", DISABLED_MODULES: "usage" }).disabledModules).toEqual(["usage"]);
   });
 });

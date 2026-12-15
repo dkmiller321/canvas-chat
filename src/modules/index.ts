@@ -4,6 +4,7 @@ import { chatModule } from "./chat/module";
 import { diagramsModule } from "./diagrams/module";
 import { evalsModule } from "./evals/module";
 import { moduleEnabled } from "./switch";
+import { usageModule } from "./usage/module";
 import { videoModule } from "./video/module";
 import type { ChatPart, Module, OpenedArtifact } from "./types";
 
@@ -12,7 +13,7 @@ import type { ChatPart, Module, OpenedArtifact } from "./types";
  * built from this list: the sidebar, the startup sequence, the test reset and the
  * tools of a chat turn. To add a module, add its declaration here.
  */
-export const modules: Module[] = [chatModule, diagramsModule, evalsModule, videoModule];
+export const modules: Module[] = [chatModule, diagramsModule, evalsModule, videoModule, usageModule];
 
 /** A module the app cannot run without never reads the switch (MOD6). */
 const isOn = (m: Module) => m.alwaysOn === true || moduleEnabled(m.id);
