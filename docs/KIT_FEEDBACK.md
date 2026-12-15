@@ -349,3 +349,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 94. **[env] A reserved port stops a container as it stops a dev server.** Windows had reserved the range that holds port 3000, so the rebuilt app could not publish it. Entry 58 saw the same with `next dev`; the Compose file still defaults to 3000.
     - *Kit change:* have the kit's Compose file take the host port from a variable documented in `.env.example`, and have the hand-over steps check the port against the reserved ranges before the stack is started.
+
+### 2026-12-14 · demo recording, and a fix after v1.5
+
+95. **[verify] A scripted demo found a fault that 96 scenarios and a hand walk had not.** The demo scrolls with the mouse wheel and is watched as a picture; the scenarios click and read. On the Usage page a hidden table caption made the whole document scroll, sidebar included.
+    - *Kit change:* have the kit's page scenarios end with one check that the document is no taller than the window on every page inside the shell, and have the hand walk of a new page include scrolling it to its end with the wheel.
+
+96. **[verify] A voice-over can be checked without ears.** Each clip was sent back through speech-to-text and compared word for word with the script, and the mixed track was measured for silences and loudness. Picture and voice were lined up by a black flash that the mix finds in the recording, because the recorder starts one to two seconds after the page opens, and not by the same amount each time.
+    - *Kit change:* when a build includes recorded media, have the kit ask for a machine check of each part (words heard against the script, gaps, loudness, frames at known times) and say plainly that tone was not judged.

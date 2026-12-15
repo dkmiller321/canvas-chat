@@ -171,3 +171,5 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 114. **Warnings and failures are live regions.** A low balance is `role="status"`; a used-up balance and a failed section are `role="alert"`. Each has an icon and words, so none is told by colour alone. While Refresh is reading, the old numbers stay in place at reduced opacity and the region is marked busy: nothing jumps.
 
 115. **Docker Compose passes `OPENROUTER_MANAGER_KEY` into the container.** The value comes from `.env` or from the environment Compose is started in, whichever has it. This is the one line the module adds to the Compose file.
+
+116. **The Usage page's scrolling frame is `relative`.** Its tables carry `sr-only` captions, which are absolutely positioned. With no positioned ancestor inside the frame they were placed against the document and made the whole page scroll. One class on the frame covers these captions and any later one on the page.

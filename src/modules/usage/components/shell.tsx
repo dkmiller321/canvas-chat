@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
 
-/** The frame of the Usage page: its one heading, with room for Refresh beside it. */
+/**
+ * The frame of the Usage page: its one heading, with room for Refresh beside it.
+ * It is `relative` so that the tables' hidden captions are placed inside it. Without that
+ * they are placed against the document, which then scrolls as a whole, sidebar included.
+ */
 export function UsageShell({ action, children }: { action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex-1 overflow-y-auto px-8 py-8">
+    <div className="relative flex-1 overflow-y-auto px-8 py-8">
       <div className="flex max-w-4xl flex-col gap-8">
         <header className="flex items-start justify-between gap-6">
           <div>

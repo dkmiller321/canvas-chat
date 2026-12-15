@@ -1008,3 +1008,22 @@ The owner asked for their own stack to be rebuilt and started. This section repl
 | The app | `/api/modules` lists chat, diagrams, evals, video and usage, all on. `/`, `/usage`, `/evals` and `/video` answer 200. `/api/usage` has all three sections read from the real account, 30 days, and a balance that is bought minus used. Neither the API answer nor the page's HTML contains the management key. |
 
 **Known issue.** The port is set by the command, not by a file. A plain `docker compose up -d` goes back to port 3000 and fails for as long as Windows keeps that port reserved. Either start it with `PORT=3300`, or put `PORT=3300` in `.env`.
+
+## Fix after v1.5 — the Usage page scrolled as a whole (2026-12-14)
+
+**Found** while recording a narrated demo of the app (a Playwright recording of the mock copy, with a voice-over; the scripts are in the git-ignored `.demo/` folder). On `/usage`, scrolling with the mouse wheel to the end of the page moved the whole document up by about 240px, sidebar included, and left an empty band at the bottom.
+
+**Cause.** The two tables on the page have a caption for screen readers (`sr-only`, which is absolutely positioned). Nothing between a caption and the document was positioned, so each caption was placed against the document, below the fold, and the document became taller than the window: 959px in a 720px window.
+
+**Fix.** The page's scrolling frame is now `relative` (`src/modules/usage/components/shell.tsx`), so the captions are placed inside it. One class; no behaviour or selector changed.
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` / `pnpm typecheck` / `pnpm test` | clean / clean / 593 passed in 49 files |
+| A probe of `/usage`, `/evals`, `/video` and `/settings` at 1280 × 720: the document's height against the window's | Before: `/usage` 959 of 720, the others 720 of 720. After, on the rebuilt container: all four 720 of 720. |
+| `BASE_URL=http://127.0.0.1:3460 pnpm test:e2e` on the rebuilt container | 94 passed (4.8 min) |
+| The demo recorded again on the rebuilt container | The Usage scene scrolls to the table of models with the sidebar in place. |
+
+**Why the checks of stage 25 missed it.** The scenarios read the page and click on it; none scrolls with the wheel. The hand walk checked for sideways overflow at a narrow window, not for the document's height.
+
+**Not done.** The owner's own stack was rebuilt before this fix and still has the fault until it is built again. No scenario was added to `docs/E2E_TESTS.md` for it: that is a change to the contract, for the owner to decide.
