@@ -44,9 +44,16 @@ test("E2E-105 @stage28 the page and the board", async ({ page, request }) => {
   await expect(page.getByTestId("board")).toBeVisible();
   const columns = page.getByTestId("board-column");
   await expect(columns).toHaveCount(8);
-  expect(await columns.evaluateAll((els) => els.map((el) => el.getAttribute("data-stage")))).toEqual(
-    ["1", "2", "3", "4", "5", "6", "7", "8"],
-  );
+  expect(await columns.evaluateAll((els) => els.map((el) => el.getAttribute("data-stage")))).toEqual([
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+  ]);
   for (const [i, name] of STAGE_NAMES.entries()) await expect(columns.nth(i)).toContainText(name);
 
   await expect(page.getByTestId("feature-card")).toHaveCount(4);
@@ -60,15 +67,29 @@ test("E2E-105 @stage28 the page and the board", async ({ page, request }) => {
     await expect(inColumn(page, key, stage)).toHaveCount(1);
     await expect(card(page, key)).toHaveAttribute("data-stage", String(stage));
   }
-  expect(await columns.evaluateAll((els) => els.map((el) => el.getAttribute("data-count")))).toEqual(
-    ["1", "0", "0", "0", "0", "2", "0", "1"],
-  );
+  expect(await columns.evaluateAll((els) => els.map((el) => el.getAttribute("data-count")))).toEqual([
+    "1",
+    "0",
+    "0",
+    "0",
+    "0",
+    "2",
+    "0",
+    "1",
+  ]);
 
   const gates = card(page, "beta").getByTestId("gate");
   await expect(gates).toHaveCount(8);
-  expect(await gates.evaluateAll((els) => els.map((el) => el.getAttribute("data-stage")))).toEqual(
-    ["1", "2", "3", "4", "5", "6", "7", "8"],
-  );
+  expect(await gates.evaluateAll((els) => els.map((el) => el.getAttribute("data-stage")))).toEqual([
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+  ]);
   expect(await statesOn(gates)).toEqual([
     "verified",
     "verified",

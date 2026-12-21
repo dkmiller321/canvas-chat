@@ -238,7 +238,12 @@ test("E2E-98 @stage26 events and reported stages", async ({ request }) => {
   await refused(request, events, { ...base, at: "yesterday" }, "a bad time");
   for (const path of ["/abs/x.ts", "a/../b.ts", "C:\\x.ts"]) await refused(request, events, { ...base, path }, path);
   await refused(request, events, { ...base, content: "secret" }, "file content");
-  await refused(request, events, { ...base, tool_input: { file_path: "x", content: "secret" } }, "the hook's own input");
+  await refused(
+    request,
+    events,
+    { ...base, tool_input: { file_path: "x", content: "secret" } },
+    "the hook's own input",
+  );
   expect((await request.post(events, { data: { project: "nope", tool: "Edit" } })).status()).toBe(404);
   const big = await request.post(events, {
     headers: { "content-type": "application/json" },

@@ -255,7 +255,8 @@ export function readAtOf(board: Board): number {
 
 // ---- the page ----
 
-export const card = (page: Page, key: string) => page.locator(`[data-testid="feature-card"][data-feature-key="${key}"]`);
+export const card = (page: Page, key: string) =>
+  page.locator(`[data-testid="feature-card"][data-feature-key="${key}"]`);
 
 export const column = (page: Page, n: number) => page.locator(`[data-testid="board-column"][data-stage="${n}"]`);
 

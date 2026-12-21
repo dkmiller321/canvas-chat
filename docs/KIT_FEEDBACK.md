@@ -374,3 +374,17 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 101. **[contract] A stage with no outside service still has to survive the next stage's fake.** Stage 26 has no GitHub; stage 27 adds a fake that verifies stages. The stage 26 scenarios track a repository the fake does not know, so their states hold at every later stage. The same kind of find as #59 and #67, again made by reading each scenario against the stage table.
    - *Kit change:* keep the kickoff's step "every scenario can pass at its own stage"; add "and still passes at every later one".
+
+### 2026-12-21 · v1.6 tracker engine (stage 26)
+
+102. **[workflow] "Review that stage's diff" needs a diff that holds still.** The reviewer takes ten minutes, and the build does not wait. Staging the stage's files gave it `git diff --cached` to read while the next stage's new files were written beside it; files of the stage itself were left alone until it reported.
+   - *Kit change:* the kickoff's review step should say how to freeze the diff (stage it, or review the commit), and that the next stage may start in new files meanwhile.
+
+103. **[verify] A fresh reviewer read the framework's source, and found what no scenario asked.** Next answers `OPTIONS` itself for any route file that does not name it, and it does so for a switched-off module too. The reviewer found it in `node_modules`; one `curl` on a switched-off server confirmed it. Every module has had it since v1.4.
+   - *Kit change:* the off-switch scenario should send one method the route does not name.
+
+104. **[workflow] The formatter is not in the stage's list of commands.** `pnpm format:check` is in the repository and in earlier verification tables, but not in CLAUDE.md's Workflow step 2. Run late, it re-laid 26 files, three of them specs that were already committed.
+   - *Kit change:* name every check a stage must pass in the one list the build follows.
+
+105. **[env] One dev server for a folder.** Next 16 refuses a second `next dev` in the same folder. The hand walk of a switched-off scenario has to stop the first server, which the walkthrough step does not say.
+   - *Kit change:* the MCP step should say which scenarios need a server of their own, and that it replaces the first.

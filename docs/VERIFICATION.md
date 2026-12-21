@@ -1041,3 +1041,48 @@ The owner asked for their stack to be built again so that it has the fix above. 
 | The container and the pages | Runs as `node`; both keys set (by presence and length); the mock model is off and the test reset route answers 404. `/`, `/usage`, `/evals` and `/video` answer 200. |
 
 **One measurement that did not count.** A first probe of the old build on this stack read 720 of 720, because it measured before the page's numbers had arrived. The fault was measured (959 of 720) on the mock copy of the same build, not on this stack. The probe now waits for the key section before it measures.
+
+## Stage 26 — Tracker engine (2026-12-21)
+
+**Built.** The Workflow module (`src/modules/workflow/`), without GitHub and without its page: the sixth entry in the module list, switchable with `DISABLED_MODULES=workflow`, using no other module. Four tables in its own `schema.ts` and one migration, `0004_workflow_tracker`: projects, features, an append-only event log and misses. Pure functions, each with unit tests: the path and key rules (`convention.ts`), the ingest body and the stage and feature of an event (`events.ts`), the state and sentence of each stage from events and misses (`states.ts`), a card's column (`column.ts`), the loop metrics (`metrics.ts`) and the board (`board.ts`). Nine route files under `/api/workflow/` wire them up: projects, features, the ingest endpoint, the event list, the board and misses.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm test:e2e --grep "@stage2[6-9]"`, before any feature code | 15 failed, as they should: every Workflow address answered 404 |
+| `pnpm format:check` | clean, after `pnpm format` re-laid 26 files. Three of them are committed specs (`e2e/stage26.spec.ts`, `e2e/stage28.spec.ts`, `e2e/workflow-helpers.ts`): layout only, checked by comparing each file with its committed version after removing white space, commas and brackets |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 740 passed in 55 files for this stage's files (176 new). The working tree also held stage 27 files written while the review ran; with them 875 passed in 61 files |
+| `pnpm test:e2e --grep @stage26` (fresh dev server, throwaway Postgres) | 3 passed, first run; 3 passed again after the review's fixes (32.3 s) |
+| `pnpm test:e2e --grep-invert "@stage2[789]\|@smoke\|@modules-off"` (stages 0 to 26, throwaway Postgres) | 97 passed (6.0 min), before the review's fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100, `DISABLED_MODULES=evals,video,usage,workflow`) | 3 passed; 3 passed again after the review's fixes (31.2 s) |
+
+The run of stages 0 to 26 was made before the review's fixes. Those fixes are in the Workflow module only, and the stage 26 scenarios and the switched-off run were repeated after them. The whole suite runs again at stage 27. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres; the API was called with `fetch` from the open page, since this stage has no page):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-97 projects and features | pass | `/api/modules` lists `workflow`: no page, switchable, enabled, no tools and no artifact kinds; the sidebar has no `workflow-link`. The list is empty. Adding `mock/elsewhere` answers 201 with key `elsewhere`, `CLAUDE.md`, `.github/workflows/ci.yml` and two nulls. No name, `not a repo`, a URL and the key `Has Spaces` answer 400, each with one sentence; the same body again answers 409 with `code` `exists`, and the list still has one. `csv-export` gets every default from its key; `v1.6-workflow` comes back as sent. `Bad Key`, six test paths, `/etc/passwd`, `../secrets.md` and `C:\specs\x.md` answer 400; `csv-export` again 409. The board has both features in order, eight stages named in order, all `not_started`, nothing reported, no evidence, column 1, `live` empty and `github` `setup`. The `PATCH` shows on the board. Deleting the feature and then the project answers 204; the board then answers 404, as do a board, a feature and a miss with an unknown id. |
+| E2E-98 events and reported stages | pass | The event on `main` leaves the feature untouched and is listed with `feature` null and stage 2. Then, event by event on `csv-export`: column 1 with stage 1 reported, column 2, column 3, column 4, column 5 after `Bash` with stage 5; `README.md` changes nothing; `docs/LESSONS.md` reports stage 7 and the column stays 5. The sentence of stage 1 reads "1 event reported work on this stage, the latest just now, and GitHub has not confirmed it." `live.active` is true, `live.last` is the lessons edit with `stageName` `Close loop`, and `recent` holds eight. The list has the eight newest first, the `README.md` event with stage null and feature `csv-export`; `?limit=3` returns three. The sent time `2026-01-02T03:04:05.000Z` is kept. The feature `later`, added after its event, shows stage 4 reported and column 4. Every refused body answers 400 (the extra fields with "An event holds project, tool, branch, path, stage and at, and no other field."), `nope` 404, the 5,000-byte body 413, and the count of events did not change. `DELETE` and `PUT` on the ingest address and `DELETE` on the list answer 405. |
+| E2E-99 misses and metrics | pass | After "Write a document about coffee" in a chat: the empty metrics are `misses` 0 with three nulls, eight zero rows and no most-missed stage. The first miss comes back trimmed; stage 7 of `one` is `waiting` ("1 of 1 miss has no pull request yet."), `attention.waiting` is 1 and the column is still 1. With `pr` 12 the stage is `reported` and the miss is `unknown` with the link `https://github.com/mock/elsewhere/pull/12`. Three misses give 2 for stage 5 and 1 for stage 3, most missed 5; a fourth makes it a tie, and the earlier stage 3 wins. The seven bad bodies answer 400 and the unknown feature 404. After the delete the count is 3. One conversation was listed before the reset; after it the projects and the conversations are both empty. |
+| E2E-100 Workflow switched off | pass | A second dev server with `DISABLED_MODULES=evals,video,usage,workflow` (Next allows one dev server for a folder, so the first was stopped): `workflow` is listed and not enabled, the sidebar shows only `settings-link`, and `GET /workflow`, `GET` and `POST /api/workflow/projects`, `POST /api/workflow/events`, `GET /api/test/workflow/calls` and `POST /api/test/workflow/github` all answer 404. `POST /api/test/reset` answers 200. |
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (39 files), Addendum F and §9, and asked for correctness only. It ran `pnpm typecheck` and the unit tests, read Next's own source for the methods a route file does not export, and reported no serious defect and four low ones. All four were fixed or recorded:
+
+| Finding | What was done |
+| --- | --- |
+| An event whose `project` holds a null character, or whose `at` is the year 0 or past the year 9999, passed the body check and would have failed in Postgres with a 500 | Fixed: both are refused with 400, with unit tests (DECISIONS #133) |
+| `OPTIONS` on the two event addresses was answered by Next with 204 and a list of methods, also while the module is off | Fixed on those two addresses, where §9.2 asks for 405: `OPTIONS` is now one of the module's own handlers. Checked on a switched-off server: `OPTIONS`, `HEAD`, `GET` and `PUT` on both answer 404. For the other addresses it is recorded as a limit that every module shares (DECISIONS #132) |
+| The repository name could be `.` or `..`, which in a link or a GitHub address points somewhere else | Fixed: refused with 400, with unit tests |
+| With two features on one branch, an event went to one of them by a rule the contract does not state | Changed and recorded: an event on a shared branch now counts for every feature on it, each by its own paths (DECISIONS #131) |
+
+It also noted that a `PATCH` to an unknown id with a bad body answered 400 where a `POST` answers 404. The three `PATCH` handlers now look the row up first.
+
+**Defects found and fixed.** Besides the review's: two unit tests about the module list got new expectations (six modules; `workflow` declares no link), as at stage 24.
+
+**Surprises.**
+- Next 16 refuses a second `next dev` in the same folder and names the first one's address. The walkthrough of the switched-off scenario therefore needs the first server stopped.
+- `pnpm format:check` is not in CLAUDE.md's list of commands for a stage. It was run late and found 26 files to lay out again, three of them specs committed two commits earlier.
+- The review ran on a tree that kept moving. Staging the stage's files gave it a fixed diff (`git diff --cached`) while new stage 27 files were written beside it.
