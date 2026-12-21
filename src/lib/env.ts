@@ -42,6 +42,13 @@ const schema = z
         .nonnegative({ error: "LOW_BALANCE_USD must be 0 or more" })
         .default(2),
     ),
+    GITHUB_TOKEN: z.string().optional().default(""),
+    UPKEEP_MAX_AGE_DAYS: orDefault(
+      z.coerce
+        .number({ error: "UPKEEP_MAX_AGE_DAYS must be a number" })
+        .nonnegative({ error: "UPKEEP_MAX_AGE_DAYS must be 0 or more" })
+        .default(8),
+    ),
     HOST: z.string().default("127.0.0.1"),
     PORT: z.coerce.number().int().positive().default(3000),
   })
@@ -68,6 +75,9 @@ const schema = z
       /** The Usage module (PRD Addendum E). An empty management key means "not set". */
       openRouterManagerKey: e.OPENROUTER_MANAGER_KEY.trim(),
       lowBalanceUsd: e.LOW_BALANCE_USD,
+      /** The Workflow module (PRD Addendum F). An empty token means "not set": GitHub is then never called. */
+      githubToken: e.GITHUB_TOKEN.trim(),
+      upkeepMaxAgeDays: e.UPKEEP_MAX_AGE_DAYS,
       host: e.HOST,
       port: e.PORT,
     };

@@ -1,5 +1,7 @@
 import { attentionOf, columnOf } from "./column";
 import { placeEvent, reportsOf, type EventGroup } from "./events";
+import type { ProjectFacts } from "./facts";
+import type { Facts } from "./keep";
 import { STAGE_NAME, type StageNo } from "./method";
 import { metricsOf } from "./metrics";
 import { stagesOf } from "./states";
@@ -46,7 +48,10 @@ export type BoardInput = {
   recent: StoredEvent[];
   /** Every miss of the project, oldest first. */
   misses: StoredMiss[];
-  github: GitHubStatus;
+  /** What is kept of GitHub's facts for the project: a read, or why there is none. */
+  github: Facts;
+  /** How old the last upkeep run may be (UPKEEP_MAX_AGE_DAYS). */
+  upkeepMaxAgeDays: number;
   now: Date;
 };
 
@@ -96,29 +101,47 @@ function liveOf({ recent, project, features, now }: BoardInput): Live {
   };
 }
 
-/** A miss as the board shows it. Without GitHub's facts, whether its pull request is merged is not known. */
-function missView({ featureId: _featureId, ...miss }: StoredMiss, repo: string): MissView {
+/**
+ * A miss as the board shows it. Its loop is closed once GitHub shows its pull request
+ * merged. Without GitHub's facts, whether a named pull request is merged is not known.
+ */
+function missView({ featureId: _featureId, ...miss }: StoredMiss, repo: string, facts: ProjectFacts | null): MissView {
+  if (miss.pr === null) return { ...miss, state: "open", url: null };
+  const pull = facts?.pulls[miss.pr];
   return {
     ...miss,
-    state: miss.pr === null ? "open" : "unknown",
-    url: miss.pr === null ? null : pullUrl(repo, miss.pr),
+    state: pull === undefined ? "unknown" : pull === "merged" ? "closed" : "open",
+    url: pullUrl(repo, miss.pr),
   };
 }
 
+/** GitHub's state as the board carries it: when the facts were read, or why there are none. */
+function statusOf(github: Facts): GitHubStatus {
+  if (github.status === "ok") return { status: "ok", readAt: github.readAt.toISOString() };
+  if (github.status === "error") {
+    return { status: "error", readAt: github.readAt.toISOString(), code: github.code, message: github.message };
+  }
+  return { status: github.status };
+}
+
 export function buildBoard(input: BoardInput): Board {
-  const { project, features, github, now } = input;
+  const { project, features, now } = input;
+  // A failed read leaves no facts: the board then shows what the events and the misses say.
+  const facts = input.github.status === "ok" ? input.github.facts : null;
+  const github = facts ? { facts, upkeepMaxAgeDays: input.upkeepMaxAgeDays } : null;
   const reports = reportsOf(input.groups, project, features);
 
   const views: FeatureView[] = features.map((feature) => {
     const own = input.misses.filter((miss) => miss.featureId === feature.id);
-    const stages = stagesOf({ project, feature, reports: reports.get(feature.id), misses: own, now });
-    const misses = own.map((miss) => missView(miss, project.repo));
-    const merged = false;
+    const stages = stagesOf({ project, feature, reports: reports.get(feature.id), misses: own, github, now });
+    const misses = own.map((miss) => missView(miss, project.repo, facts));
+    const pull = facts?.features[feature.id]?.pull ?? null;
+    const merged = pull?.state === "merged";
     return {
       ...feature,
       currentStage: columnOf({ stages, merged, misses }),
       merged,
-      pr: null,
+      pr: pull ? { number: pull.number, state: pull.state, url: pull.url } : null,
       attention: attentionOf(stages),
       stages,
       misses,
@@ -126,13 +149,13 @@ export function buildBoard(input: BoardInput): Board {
   });
 
   return {
-    project: { ...project, defaultBranch: null },
-    github,
+    project: { ...project, defaultBranch: facts?.defaultBranch ?? null },
+    github: statusOf(input.github),
     live: liveOf(input),
     features: views,
     metrics: metricsOf(
       views.flatMap((view) => view.misses),
-      false,
+      facts !== null,
     ),
   };
 }

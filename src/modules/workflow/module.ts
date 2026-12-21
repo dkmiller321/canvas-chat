@@ -8,10 +8,16 @@ import { workflow } from "./gate";
 export const workflowModule: Module = {
   id: workflow.id,
   name: "Workflow",
-  routes: ["/api/workflow"],
-  // Only this module's four tables are emptied.
+  routes: ["/api/workflow", "/api/test/workflow"],
+  // Only this module's four tables are emptied. What is kept of GitHub's answers goes too, and the fake starts over.
   reset: async () => {
-    const { clearWorkflow } = await import("./store");
+    const [{ clearWorkflow }, { facts }, { resetMock }] = await Promise.all([
+      import("./store"),
+      import("./app"),
+      import("./github/mock"),
+    ]);
     await clearWorkflow();
+    facts().forget();
+    resetMock();
   },
 };

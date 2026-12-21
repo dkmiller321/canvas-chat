@@ -1,4 +1,6 @@
-import { buildBoard, listedEvents, RECENT_EVENTS } from "./board";
+import { env } from "@/lib/env";
+import { facts } from "./app";
+import { buildBoard, listedEvents, RECENT_EVENTS, type BoardInput } from "./board";
 import {
   featureChange,
   featureRequest,
@@ -11,6 +13,8 @@ import {
 } from "./convention";
 import { featureDefaults, keyFromRepo } from "./defaults";
 import { readEvent } from "./events";
+import { GITHUB_SCRIPTS, pickScript, scriptRequest } from "./github/mock";
+import type { Facts, Subject } from "./keep";
 import * as store from "./store";
 
 /**
@@ -59,12 +63,15 @@ export async function changeProject(rawId: string, body: unknown): Promise<Answe
   const parsed = projectChange.safeParse(body);
   if (!parsed.success) return refused(problemOf(parsed.error));
   const project = await store.updateProject(id, parsed.data);
+  facts().forget(id);
   return project ? { status: 200, body: project } : NOT_FOUND;
 }
 
 export async function removeProject(rawId: string): Promise<Answer> {
   const id = idOf(rawId);
-  return id && (await store.deleteProject(id)) ? { status: 204 } : NOT_FOUND;
+  if (!id || !(await store.deleteProject(id))) return NOT_FOUND;
+  facts().forget(id);
+  return { status: 204 };
 }
 
 // ---- features ----
@@ -85,21 +92,28 @@ export async function addFeature(rawProjectId: string, body: unknown): Promise<A
     codePaths: set.codePaths ?? defaults.codePaths,
     branch: set.branch ?? defaults.branch,
   });
-  return feature ? { status: 201, body: feature } : exists(`The key ${key}`);
+  if (!feature) return exists(`The key ${key}`);
+  facts().forget(projectId);
+  return { status: 201, body: feature };
 }
 
 export async function changeFeature(rawId: string, body: unknown): Promise<Answer> {
   const id = idOf(rawId);
-  if (!id || !(await store.getFeature(id))) return NOT_FOUND;
+  const before = id ? await store.getFeature(id) : null;
+  if (!id || !before) return NOT_FOUND;
   const parsed = featureChange.safeParse(body);
   if (!parsed.success) return refused(problemOf(parsed.error));
   const feature = await store.updateFeature(id, parsed.data);
+  facts().forget(before.projectId);
   return feature ? { status: 200, body: feature } : NOT_FOUND;
 }
 
 export async function removeFeature(rawId: string): Promise<Answer> {
   const id = idOf(rawId);
-  return id && (await store.deleteFeature(id)) ? { status: 204 } : NOT_FOUND;
+  const before = id ? await store.getFeature(id) : null;
+  if (!id || !before || !(await store.deleteFeature(id))) return NOT_FOUND;
+  facts().forget(before.projectId);
+  return { status: 204 };
 }
 
 // ---- events ----
@@ -139,42 +153,88 @@ export async function listEvents(rawProjectId: string, rawLimit: string | null):
 
 // ---- the board ----
 
-export async function board(rawProjectId: string): Promise<Answer> {
+type Rows = Pick<BoardInput, "project" | "features" | "groups" | "recent" | "misses">;
+
+async function rowsOf(rawProjectId: string): Promise<Rows | null> {
   const projectId = idOf(rawProjectId);
   const project = projectId ? await store.getProject(projectId) : null;
-  if (!project) return NOT_FOUND;
+  if (!project) return null;
   const [features, groups, recent, misses] = await Promise.all([
     store.listFeatures(project.id),
     store.eventGroups(project.id),
     store.recentEvents(project.id, RECENT_EVENTS),
     store.listMisses(project.id),
   ]);
-  return {
-    status: 200,
-    body: buildBoard({ project, features, groups, recent, misses, github: { status: "setup" }, now: new Date() }),
-  };
+  return { project, features, groups, recent, misses };
+}
+
+/** What GitHub is read for: the project, its features, and the pull requests its misses name. */
+const subjectOf = ({ project, features, misses }: Rows): Subject => ({
+  project,
+  features,
+  missPulls: misses.flatMap((miss) => (miss.pr === null ? [] : [miss.pr])),
+});
+
+const boardOf = (rows: Rows, github: Facts): Answer => ({
+  status: 200,
+  body: buildBoard({ ...rows, github, upkeepMaxAgeDays: env().upkeepMaxAgeDays, now: new Date() }),
+});
+
+/** The board. It reads GitHub's facts when what is kept is over 60 seconds old (W12). */
+export async function board(rawProjectId: string): Promise<Answer> {
+  const rows = await rowsOf(rawProjectId);
+  return rows ? boardOf(rows, await facts().current(subjectOf(rows))) : NOT_FOUND;
+}
+
+/** The board after a new read of GitHub's facts, whatever is kept. */
+export async function refresh(rawProjectId: string): Promise<Answer> {
+  const rows = await rowsOf(rawProjectId);
+  return rows ? boardOf(rows, await facts().refresh(subjectOf(rows))) : NOT_FOUND;
+}
+
+/** The board from whatever is kept. The strip asks this every few seconds, so it never calls GitHub (W15). */
+export async function live(rawProjectId: string): Promise<Answer> {
+  const rows = await rowsOf(rawProjectId);
+  return rows ? boardOf(rows, facts().kept(subjectOf(rows))) : NOT_FOUND;
+}
+
+/** Test-only: pick the fake GitHub's script and empty what is kept, so the next read shows it. */
+export function pickGitHubScript(body: unknown): Answer {
+  const parsed = scriptRequest.safeParse(body);
+  if (!parsed.success) return refused(`script must be one of: ${GITHUB_SCRIPTS.join(", ")}`);
+  pickScript(parsed.data.script);
+  facts().forget();
+  return { status: 200, body: { ok: true } };
 }
 
 // ---- misses ----
 
 export async function addMiss(rawFeatureId: string, body: unknown): Promise<Answer> {
   const featureId = idOf(rawFeatureId);
-  if (!featureId || !(await store.getFeature(featureId))) return NOT_FOUND;
+  const feature = featureId ? await store.getFeature(featureId) : null;
+  if (!featureId || !feature) return NOT_FOUND;
   const parsed = missRequest.safeParse(body);
   if (!parsed.success) return refused(problemOf(parsed.error));
-  return { status: 201, body: await store.insertMiss(featureId, parsed.data) };
+  const miss = await store.insertMiss(featureId, parsed.data);
+  facts().forget(feature.projectId);
+  return { status: 201, body: miss };
 }
 
 export async function changeMiss(rawId: string, body: unknown): Promise<Answer> {
   const id = idOf(rawId);
-  if (!id || !(await store.projectOfMiss(id))) return NOT_FOUND;
+  const projectId = id ? await store.projectOfMiss(id) : null;
+  if (!id || !projectId) return NOT_FOUND;
   const parsed = missChange.safeParse(body);
   if (!parsed.success) return refused(problemOf(parsed.error));
   const miss = await store.updateMiss(id, parsed.data.pr);
+  facts().forget(projectId);
   return miss ? { status: 200, body: miss } : NOT_FOUND;
 }
 
 export async function removeMiss(rawId: string): Promise<Answer> {
   const id = idOf(rawId);
-  return id && (await store.deleteMiss(id)) ? { status: 204 } : NOT_FOUND;
+  const projectId = id ? await store.projectOfMiss(id) : null;
+  if (!id || !projectId || !(await store.deleteMiss(id))) return NOT_FOUND;
+  facts().forget(projectId);
+  return { status: 204 };
 }

@@ -28,6 +28,8 @@ services:
       MEDIA_DIR: /app/data/media
       # The Usage page's management key, from .env or from the host's own environment.
       OPENROUTER_MANAGER_KEY: ${OPENROUTER_MANAGER_KEY:-}
+      # The Workflow page's read-only GitHub token, from .env or from the host's own environment.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     ports:
       - "${HOST:-127.0.0.1}:${PORT:-3000}:3000"
     volumes:

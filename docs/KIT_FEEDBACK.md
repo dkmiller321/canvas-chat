@@ -388,3 +388,23 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 105. **[env] One dev server for a folder.** Next 16 refuses a second `next dev` in the same folder. The hand walk of a switched-off scenario has to stop the first server, which the walkthrough step does not say.
    - *Kit change:* the MCP step should say which scenarios need a server of their own, and that it replaces the first.
+
+### 2026-12-21 · v1.6 GitHub facts (stage 27)
+
+106. **[verify] The one real call earned its place in fifteen requests.** The fake's histories were tidy: tests first, or code first. The real repository's tests and code began in one commit, so the obvious paths fail "tests before code", truthfully. It also showed a spec file fetched once for each feature, and that a read with no token spends a quarter of the hour's allowance.
+   - *Kit change:* keep the real call, and ask for it earlier: before the fake's scripts are final, so one script can copy the awkward real case.
+
+107. **[contract] A fake has no second page.** Every list in the scripted GitHub fits in one answer, so nothing in the suite could notice a client that read only the first 100 check runs and called the stage verified. The fresh reviewer found it by asking what happens at 101.
+   - *Kit change:* for an outside service that pages, section 9 should name one unit test for each list: an answer on a later page that changes the verdict.
+
+108. **[contract] A call ceiling written before the client meets the service's permissions.** "At most 8 calls for a feature" was written from the documentation. A fine-grained token is refused a commit's check runs on a private repository, and the fallback is a ninth call. The ceiling now holds for the common case and is one over for that token.
+   - *Kit change:* when the contract sets a call budget, make the real call first, with the kind of token the owner will use.
+
+109. **[verify] A race found by reading, closed by changing what is stored.** A request read its rows, a write emptied the keep, and the request then asked for facts with the old rows. No test could have met it by chance. The fix was not a lock: the keep now holds the question beside the answer.
+   - *Kit change:* in the reviewer's brief, ask by name for interleavings of a read and a write on anything that is kept.
+
+110. **[workflow] A reviewer given the build's decisions checks them, too.** The ten decisions went into the brief as intended behaviour. It came back with two of them set against the contract's own words (the first 100 reviews are the oldest; a link to a file that was never looked for). One was fixed and one recorded with its reason.
+   - *Kit change:* the review step should say: list the choices made where the contract was silent, and ask the reviewer to test each against the contract's wording.
+
+111. **[verify] A hand check for wiring that only a database can show.** That each of eight writes empties the keep is one line in each handler, and no unit test reaches it without a database. A forty-line script against the dev server counted GitHub calls before and after each write.
+   - *Kit change:* where a rule is "every write does X", name the scenario that walks every write, not three of them.

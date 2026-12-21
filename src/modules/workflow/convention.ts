@@ -80,7 +80,13 @@ const BRANCH_RULE = "The branch is a Git branch name of 1 to 255 characters.";
 const branch = z
   .string({ error: BRANCH_RULE })
   .max(255, BRANCH_RULE)
-  .regex(/^[^\s~^:?*[\\\0]+$/, BRANCH_RULE);
+  .regex(/^[^\s~^:?*[\\\0]+$/, BRANCH_RULE)
+  // Git allows none of these in a name either, and in an address they would point somewhere else:
+  // two dots in a row, an empty part, a part that starts with a dot, and a name that ends with one.
+  .refine(
+    (name) => !name.endsWith(".") && name.split("/").every((part) => part !== "" && !/^\.|\.\./.test(part)),
+    BRANCH_RULE,
+  );
 
 const featureParts = {
   title: title.optional(),

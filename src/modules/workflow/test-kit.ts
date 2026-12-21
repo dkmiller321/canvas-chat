@@ -1,3 +1,4 @@
+import type { FeatureFacts, ProjectFacts } from "./facts";
 import type { StageNo, StageState } from "./method";
 import { STAGE_NAME, STAGE_NUMBERS } from "./method";
 import type { FeatureSettings, ProjectSettings, StageView } from "./types";
@@ -29,6 +30,33 @@ export const feature = (key: string, over: Partial<FeatureSettings> = {}): Featu
   specMarker: null,
   testPaths: [`tests/${key}`],
   codePaths: [`src/${key}`],
+  ...over,
+});
+
+/** A feature GitHub knows nothing of. */
+export const unknownFeature: FeatureFacts = {
+  spec: { found: false, marker: true },
+  pull: null,
+  branch: null,
+  head: null,
+  tests: null,
+  code: null,
+  order: null,
+  checks: null,
+  reviews: null,
+};
+
+/** GitHub's facts for a project whose own two files are there, with what is given for each feature, by its id. */
+export const factsOf = (
+  features: Record<string, Partial<FeatureFacts>> = {},
+  over: Partial<ProjectFacts> = {},
+): ProjectFacts => ({
+  defaultBranch: "main",
+  instructionFile: true,
+  ciWorkflow: true,
+  upkeep: null,
+  features: Object.fromEntries(Object.entries(features).map(([id, own]) => [id, { ...unknownFeature, ...own }])),
+  pulls: {},
   ...over,
 });
 

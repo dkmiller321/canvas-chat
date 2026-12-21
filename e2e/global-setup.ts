@@ -49,4 +49,8 @@ export default async function globalSetup(config: FullConfig) {
   await warm("/api/workflow/features/00000000-0000-0000-0000-000000000000/misses", { method: "POST", body: "{}" });
   await warm("/api/workflow/misses/00000000-0000-0000-0000-000000000000", { method: "PATCH", body: "{}" });
   await warm("/api/workflow/events", { method: "POST", body: "{}" });
+  await warm("/api/workflow/projects/00000000-0000-0000-0000-000000000000/live");
+  await warm("/api/workflow/projects/00000000-0000-0000-0000-000000000000/refresh", { method: "POST" });
+  await warm("/api/test/workflow/calls");
+  await warm("/api/test/workflow/github", { method: "POST", body: "{}" });
 }

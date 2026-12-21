@@ -1086,3 +1086,68 @@ It also noted that a `PATCH` to an unknown id with a bad body answered 400 where
 - Next 16 refuses a second `next dev` in the same folder and names the first one's address. The walkthrough of the switched-off scenario therefore needs the first server stopped.
 - `pnpm format:check` is not in CLAUDE.md's list of commands for a stage. It was run late and found 26 files to lay out again, three of them specs committed two commits earlier.
 - The review ran on a tree that kept moving. Staging the stage's files gave it a fixed diff (`git diff --cached`) while new stage 27 files were written beside it.
+
+## Stage 27 — GitHub facts (2026-12-21)
+
+**Built.** What GitHub says, and the states it decides. A client that sends GET requests only (`github/rest.ts`), behind one interface (`github/client.ts`) that the scripted fake also implements (`github/mock.ts`, scripts S57 to S64, repository `mock/tracked`). One read of a project (`facts.ts`): the default branch, the instruction file, the CI workflow, the upkeep job's scheduled runs and, for each feature, its spec, its pull request, its branch, the first commits of its tests and its implementation, their order, the check runs of its latest commit and its reviews. Pure functions turn those facts into a verdict for each stage (`verdicts.ts`), and `states.ts` puts a verdict before the events: GitHub decides whenever it has something to say. What was read is kept for 60 seconds for each project (`keep.ts`), failures included, with one read in flight; the strip's read (`…/live`) never calls GitHub. Two more routes (`…/refresh`, `…/live`) and two test-only ones (`/api/test/workflow/github`, `/api/test/workflow/calls`). Two settings in `env.ts`: `GITHUB_TOKEN` (optional) and `UPKEEP_MAX_AGE_DAYS` (default 8).
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean, before and after the review's fixes |
+| `pnpm typecheck` | clean, before and after the review's fixes |
+| `pnpm test` | 895 passed in 61 files before the review. After its fixes: 924 passed in 61 files for this stage's files (184 new since stage 26). The working tree also held the stage 29 reporter and its 12 tests, written while the review ran; with them 936 passed in 62 files |
+| `pnpm test:e2e --grep "@stage2[67]"` (fresh dev server, throwaway Postgres) | 7 passed, first run (35.5 s); 7 passed again after the review's fixes (36.8 s) |
+| `pnpm test:e2e --grep-invert "@stage2[89]\|@smoke\|@modules-off"` (stages 0 to 27, throwaway Postgres) | 101 passed (6.1 min), before the review's fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100) | 3 passed (32.8 s); 3 passed again after the review's fixes (31.0 s) |
+| `node writes-empty-keep.mjs` (a scratch script against the dev server, after the review's fixes) | Each of the eight writes made no call itself, the next board read called GitHub (11, 19 or 20 calls) and the one after it made none. An event made none and emptied nothing. A project removed and tracked again was read afresh |
+
+The run of stages 0 to 27 was made before the review's fixes. The fixes are in the Workflow module only; the stage 26 and 27 scenarios and the switched-off run were repeated after them, and the whole suite runs again at stage 28. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres; the API was called with `fetch` from the open page, since the page comes at stage 28):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-101 verified stages and their evidence | pass | `github` is `ok` with a `readAt`, and the project's `defaultBranch` is `main`. `alpha` reads verified six times, not started, verified; it is merged, its `pr` is 1 with state `merged`, its column is 8 and nothing needs attention. Its links: the spec and `CLAUDE.md` under `/blob/main/`, the tests' first commit, pull request 1, the checks of `a900000`, pull request 1 again, the lessons file, and run 800. Stage 8 reads "…succeeded 2 days ago." `beta` reads verified five times, waiting, not started, verified, with pull request 2 open, column 6 and one gate waiting. Its stage 4: "`beta` is 3 commits ahead of `main`, the latest "stage 4: beta build", and pull request 2 from `beta` is open." An event with stage 6 leaves that stage `waiting`, with `reported` true there and nowhere else. The fake had been asked 19 times: the repository 1, files 4, first commits 4, comparisons 3, pull requests by branch 2, check runs 2, reviews 2, scheduled runs 1. |
+| E2E-102 failed, waiting and missing gates | pass | `gamma` reads not started, verified, failed, verified, failed, failed, not started, verified, in column 6 with three failed. Its sentences name the commits, the failing check (`test`) and the reviewer. `delta` has stages 2 and 8 verified and the rest not started, column 1, no pull request. Events make `gamma`'s stage 1 `reported` ("…and `specs/gamma.md` is not on `main`.") and `delta`'s stage 4 `reported`, column 4. A marker that is not in the file leaves stage 1 not started and names the marker; changing it to one that is there verifies it. Misses: pull request 4 (merged) verifies stage 7 and closes the miss; adding pull request 5 (open) makes it waiting; pull request 6 (closed without merging) fails it, as does pull request 99, which is not on GitHub. The metrics count 2 misses, 1 closed, 1 rule, 0 tests. `alpha` goes from column 8 to 7 with an open miss, and back to 8 with stage 7 verified once the miss names pull request 4. |
+| E2E-103 the token, and reads that fail | pass | With no token: `github` is `{status:"setup"}`, the default branch is null, `alpha` is all not started with no evidence, `delta`'s stage 4 is still reported, `closed` is null and the fake was asked nothing. A rejected token, a used-up rate limit and no answer each give `error` with the code, a `readAt` and one plain sentence; the reported stage stays and nothing is verified. `mock/elsewhere` gives `not_found`. An unknown script name answers 400 with the list of names. No answer anywhere holds `ghp_` or `github_pat_`. |
+| E2E-104 the keep, Refresh and the strip's read | pass | 0 calls, then 19 for the first board. A second board: still 19, the same `readAt`. The strip's read: still 19, the same `readAt` and the same features. Refresh answers 200: 38 calls and a later `readAt`. A miss with pull request 5, then the board: 58, and `beta`'s stage 7 is waiting. After the script `moved-on`: the strip's read says `unread`, verifies nothing and adds no call; the board then shows `beta`'s stages 6 and 7 verified. `checks-running`: `beta`'s stage 5 is not started, "1 of 2 checks is still running on `b900000`: `test`."; an event makes it reported and adds no call. `upkeep-stale`: `alpha`'s stage 8 fails, "…was 20 days ago, more than the 8 days allowed." `unreachable` twice: the same answer, one read. After the reset every counter is 0. |
+
+**The one real call.** Before this stage was recorded, the tracker's own client read this repository on GitHub once, with GET requests and no token: 15 calls for a read with two features, and 6 more to look at single answers. What the real data showed that the fake did not:
+
+| Real answer | What it changed |
+| --- | --- |
+| The API version header `2026-03-10` is accepted | Nothing; it had been written from the documentation |
+| `e2e` and `src` were first committed together, in "stage 0: skeleton…" | Nothing in the code. A feature whose paths are whole folders fails stage 3 here, truthfully. With its own files it verifies: `e2e/stage22.spec.ts` came before `src/modules/usage`. The steps for registering Canvas Chat say so |
+| Work on the default branch has no branch ahead and no pull request, and this repository has no pull request at all | Stages 4 to 6 stay silent for it. Recorded as the repository's habit, with DECISIONS #130 |
+| One spec file was fetched once for each feature that names it | A read now asks each question once: features that share a spec file or a path share the answer |
+| `Link` headers point at `/repositories/<id>/…`, and a comparison sends one even for two identical refs | The last page's number is read from the header and the page is asked for at the client's own address. Nothing GitHub sends is followed as an address |
+| A check run is named `test`; the workflow run of the same commit is named `CI` | The fallback for a token that may not read check runs shows workflow names. The sentence names whatever was read |
+| A workflow with no scheduled run answers an empty list, a workflow file that is not there answers 404, and a folder asked for as a file answers a list | Three cases the client tells apart; each has a unit test |
+| A read with no token costs about 15 of the 60 calls an hour GitHub allows | The page asks for a token and never calls without one, as the owner asked |
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (32 files), Addendum F, §9 and ten decisions the build had made, and asked for correctness only. It ran `pnpm typecheck`, 365 unit tests and a probe script of its own, made no network request, and reported no blocking defect, one path that could show `verified` without the fact, and narrower ones. All were fixed or recorded:
+
+| Finding | What was done |
+| --- | --- |
+| A commit with more than 100 check runs was judged on its first page, so a failure on the second was never seen | Fixed: every page of a commit's check runs and workflow runs is read. A list of more than 10 pages fails the read, so nothing is decided on a part of one |
+| Only the first 100 reviews were read, and GitHub sends them oldest first, so the ones dropped were the latest | Fixed: every page is read |
+| A pull request closed without merging, whose branch then moved on, had its old head read for stages 3 and 5 | Fixed: while the branch is still on GitHub, the branch speaks. A closed pull request's own head is read only once its branch is gone |
+| A branch more than 100 commits ahead with no pull request had no latest commit, so stage 5 said it had no commit of its own | Fixed: the comparison's last page is asked for, one more call for such a branch |
+| A request that read its rows before a write, and asked for the facts after it, had its read kept for 60 seconds as if it were of the project as it is now | Fixed: the keep remembers what each read was asked about. A read answers for those features and pull requests only, for the board and for the strip; a different question waits for the read in flight and then reads |
+| A branch such as `a/../../../../user` was accepted, and in an address it left the repository | Fixed: refused with 400, as Git refuses it |
+| A token that may not read check runs cost one more call for each feature, above the 8 the contract allows | Reduced and recorded: the refusal is met once in a read, and the other features go straight to the workflow runs. Such a read costs one call more than the contract's figure (DECISIONS #139) |
+| An upkeep run whose date cannot be read gave "succeeded NaN days ago", verified | Fixed: an unreadable date fails the read with `provider_error` |
+| A path with more commits than one page, where GitHub names a next page and no last one, would have taken page 1's oldest commit as the first | Fixed: the pages are followed to the end |
+| A review that was dismissed brought an earlier approval back | Changed and recorded: a dismissed review takes its reviewer's say away (DECISIONS #137) |
+| The lessons file's link is given without checking the file is on GitHub | Recorded, not changed: the check is a fifth call for the project, and the contract allows four (DECISIONS #138) |
+| Refresh during a read joins the read in flight | Recorded as intended (DECISIONS #140) |
+| No test asserted the 10-second limit, or the emptying of the keep by three of the eight writes | A unit test now holds the limit. The eight writes were checked by hand on the dev server, in the table above |
+
+**Defects found and fixed.** Besides the review's: none that outlived its own unit test. The 19 calls of the default script were counted by hand from §9.4 before the fake was written, and matched on the first run.
+
+**Surprises.**
+- The real repository failed stage 3 for the obvious paths. Its tests and its code arrived in one commit at stage 0, and "tests before code" is only true file by file. The fake's histories had all been tidy.
+- GitHub answers check runs to a fine-grained token only on a public repository. The workflow runs of the same commit are the fallback, and their names differ from the check runs' names.
+- The reviewer's most serious finding was a page boundary: 100 of 100 passed, with the failure on page 2. Every list the client reads is now read to its end or not judged.

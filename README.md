@@ -274,6 +274,13 @@ OPENROUTER_MANAGER_KEY=sk-or-...     # read by the server only
 LOW_BALANCE_USD=2                    # the page warns when the balance is below this
 ```
 
+The Workflow page tracks where each feature of a project stands in an eight-stage build method. It shows what the project's Claude Code hooks report with no further setup. To have each stage checked against GitHub as well, create a fine-grained token at [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens) and set it. A read-only one is enough: "Public repositories" access for a public repository, or read access to Contents, Pull requests and Actions for a private one. The app only ever sends GET requests to GitHub.
+
+```sh
+GITHUB_TOKEN=github_pat_...          # read by the server only
+UPKEEP_MAX_AGE_DAYS=8                # Maintain fails when the project's last upkeep run is older
+```
+
 Stills and clips are files in the Compose volume `media` (`MEDIA_DIR`), and their records are in Postgres. To leave a feature out, list it in `DISABLED_MODULES` (for example `DISABLED_MODULES=video`).
 
 > [!IMPORTANT]

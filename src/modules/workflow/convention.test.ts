@@ -185,3 +185,25 @@ describe("a miss", () => {
     expect(missChange.safeParse({ pr: 0 }).success).toBe(false);
   });
 });
+
+describe("a feature's branch", () => {
+  it.each(["csv-export", "feature/csv", "v1.6-workflow", "release/1.2.x", "a.b/c_d"])("takes %j", (branch) => {
+    expect(featureRequest.safeParse({ key: "k", branch }).success).toBe(true);
+  });
+
+  it.each([
+    ["a/../../../../user", "two dots that would leave the repository in an address"],
+    ["..", "two dots alone"],
+    ["a..b", "two dots in a row"],
+    [".hidden", "a name that starts with a dot"],
+    ["a/.b", "a part that starts with a dot"],
+    ["a//b", "an empty part"],
+    ["/a", "a leading slash"],
+    ["a/", "a trailing slash"],
+    ["release.", "a name that ends with a dot"],
+    ["has space", "a space"],
+    ["a:b", "a colon"],
+  ])("refuses %j: %s", (branch) => {
+    expect(featureRequest.safeParse({ key: "k", branch }).success).toBe(false);
+  });
+});
