@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { artifactIdOfCard, getArtifact, sceneLabels, send } from "./helpers";
 import { animate, fetchBytes, startClip, videoStatus, waitForClip } from "./video-helpers";
 import { ok, type Usage } from "./usage-helpers";
+import { addFeature, addProject, stageOf, type Board } from "./workflow-helpers";
 
 // Real model, manual only: needs RUN_SMOKE=1 and OPENROUTER_API_KEY. No database reset between steps.
 test.skip(
@@ -127,4 +128,42 @@ test("SMOKE-7 @smoke the real key's usage", async ({ request }) => {
     expect(usage.activity).toEqual({ status: "setup" });
   }
   expect(text).not.toContain(process.env.OPENROUTER_API_KEY);
+});
+
+test("SMOKE-8 @smoke a real repository's board", async ({ request }) => {
+  // It only reads GitHub, so it costs nothing.
+  const repo = process.env.SMOKE_GITHUB_REPO || "dkmiller321/canvas-chat";
+  const project = await addProject(request, { name: "Smoke", repo, key: `smoke-${Date.now().toString(36)}` });
+  try {
+    await addFeature(request, project.id, {
+      key: "smoke",
+      specPath: "docs/PRD.md",
+      specMarker: "## Addendum A",
+      testPaths: ["e2e"],
+      codePaths: ["src"],
+      branch: "smoke-no-such-branch",
+    });
+    const res = await request.get(`/api/workflow/projects/${project.id}/board`);
+    expect(res.status()).toBe(200);
+    const text = await res.text();
+    const board = JSON.parse(text) as Board;
+
+    const token = process.env.GITHUB_TOKEN ?? "";
+    if (token) {
+      expect(board.github.status).toBe("ok");
+      expect(board.project.defaultBranch).toBeTruthy();
+      for (const n of [1, 2]) {
+        const stage = stageOf(board, "smoke", n);
+        expect(stage.state, `stage ${n}: ${stage.detail}`).toBe("verified");
+        expect(stage.evidence?.url.startsWith("https://github.com/")).toBe(true);
+      }
+      expect(stageOf(board, "smoke", 4).state).toBe("not_started");
+      expect(text).not.toContain(token);
+    } else {
+      expect(board.github).toEqual({ status: "setup" });
+      expect(board.features.flatMap((f) => f.stages).filter((s) => s.state === "verified")).toEqual([]);
+    }
+  } finally {
+    await request.delete(`/api/workflow/projects/${project.id}`);
+  }
 });

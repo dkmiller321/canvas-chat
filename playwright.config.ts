@@ -6,7 +6,8 @@ const externalBaseUrl = process.env.BASE_URL;
 const port = process.env.E2E_PORT ?? "3000";
 const baseURL = externalBaseUrl ?? `http://127.0.0.1:${port}`;
 const smoke = process.env.RUN_SMOKE === "1";
-// E2E-68 needs a server with modules switched off, so it has a run of its own (docs/E2E_TESTS.md §7.1).
+// E2E-68, E2E-91 and E2E-100 need a server with modules switched off, so they have a run of their own
+// (docs/E2E_TESTS.md §7.1, §9.1).
 const modulesOff = process.env.MODULES_OFF === "1";
 
 /** Settings the mock suite pins, so a developer's `.env` cannot change the results (§7.1). */
@@ -17,7 +18,8 @@ const mockEnv = {
   VIDEO_DAILY_CAP_USD: "5",
   MEDIA_DIR: ".e2e-media",
   LOW_BALANCE_USD: "2",
-  DISABLED_MODULES: modulesOff ? "evals,video,usage" : "",
+  UPKEEP_MAX_AGE_DAYS: "8",
+  DISABLED_MODULES: modulesOff ? "evals,video,usage,workflow" : "",
 };
 
 export default defineConfig({
