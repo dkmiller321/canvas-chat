@@ -173,3 +173,35 @@ Record decisions not covered by the PRD, and anything deliberately left out of s
 115. **Docker Compose passes `OPENROUTER_MANAGER_KEY` into the container.** The value comes from `.env` or from the environment Compose is started in, whichever has it. This is the one line the module adds to the Compose file.
 
 116. **The Usage page's scrolling frame is `relative`.** Its tables carry `sr-only` captions, which are absolutely positioned. With no positioned ancestor inside the frame they were placed against the document and made the whole page scroll. One class on the frame covers these captions and any later one on the page.
+
+## 2026-12-21 — v1.6 contract (Workflow tracker)
+
+The owner accepted Addendum F in advance and asked for the open questions to be given defaults. These are the assumptions the contract was written on. None of them is expensive to undo once data exists: the only data that piles up is the event log, and it holds what the hook sent and nothing worked out from it (#118).
+
+117. **The tracker's hook is a command that runs a small reporter, not an HTTP hook.** Claude Code's hooks reference (read on 2026-12-21) says an HTTP hook posts the hook's whole input, and for `Write` and `Edit` that input holds the file's new content. The owner's rule is that an event never carries file contents. So the cut is made inside the tracked repository: the reporter keeps the tool name, the path, the branch and the time, and posts only those. The ingest endpoint also refuses any field it does not know and any body over 4 KB, so a hook pointed straight at it is turned away and nothing of it is stored.
+
+118. **An event's feature and stage are worked out when the board is read, not when the event arrives.** The log stores what was sent: tool, path, branch, the stage if the reporter sent one, and two times. The feature is found from the branch and the stage from the path with the settings of that moment. So a feature registered late still shows its earlier events, a changed path rule applies to the whole log, and no stored row ever has to be rewritten. The cost is one grouped query for each read of a board.
+
+119. **A card's column follows the work, and the gates carry the proof.** The owner asked both for a board that moves "while the work is happening" and for a tracker that "never takes the agent's word that a stage is done". A card therefore moves to the furthest of stages 1 to 6 that shows a sign of the feature's own, events included, and each of its eight gates says separately whether GitHub confirms it. The stricter reading, where a card stays in the first stage whose gate has not passed, would hold this repository's own feature in Specify for the whole build, because its addendum reaches the default branch only when the version is merged. It is the second open question.
+
+120. **Stage 3 is decided by ancestry, not by dates.** GitHub is asked whether the first commit of the tests is an ancestor of the first commit of the implementation. A commit's date is set by whoever makes the commit, so it would be a field the agent can edit. Dates are used only to pick, among several paths, the commit that came first on each side.
+
+121. **Without a token GitHub is not called at all, even for a public repository.** Unauthenticated calls are limited to 60 an hour and one read of a board with two features makes about 19. Reading "when the limit allows" would make the page's states depend on the hour. The setup note says what a token adds.
+
+122. **Verify falls back to workflow runs when GitHub refuses the check runs.** GitHub's reference lists GitHub App tokens, and no fine-grained personal access token, for "List check runs for a Git reference", except on public repositories. A read-only token for a private repository would therefore never see a check. On a 403 for that one call the client reads the commit's workflow runs, which the Actions permission covers. Found by reading the permission block of each endpoint before writing the contract.
+
+123. **Stage 6 keeps the owner's rule, though a solo owner cannot meet it alone.** GitHub does not let the author of a pull request approve it. If the agent opens pull requests under the owner's account, the approving review has to come from a second account or a review app. Until then the stage shows "waiting on you" and its sentence says why. Counting a merge by the owner as the review would be the tracker inventing a gate, so it is left as the first open question.
+
+124. **Stages 2 and 8 are facts about the project.** The instruction file, the CI workflow and the upkeep job belong to the repository, not to one feature, so every feature shows the same state for them and neither moves a card. A project with no upkeep workflow shows Maintain as not started and says so. `UPKEEP_MAX_AGE_DAYS` (8 by default) is this build's addition: the owner asked for "when the job last ran", and a gate needs a line between recent and stale.
+
+125. **A miss says whether its fix is a test or a rule.** The owner named three fields (what was missed, the stage that should have caught it, the pull request) and asked for a count of "rules added". Without a fourth field that count could only be "pull requests merged". The pull request may be added after the miss is logged.
+
+126. **The reporter recognises a test run and sends stage 5.** A shell command is the only way an agent runs tests, and its text may not leave the tracked repository. The reporter matches the command against the common runners where it runs and sends the stage alone. Without this, Verify could never be reported, and "the agent says the tests pass" against "CI says so" is the clearest case of what the page is for.
+
+127. **A read of GitHub fails for the project as a whole.** One rejected token or one rate limit affects every call, so a per-feature error would repeat the same sentence on every card. A file, a branch or a pull request that is not there is an answer, not a failure.
+
+128. **The ingest endpoint has no password.** The app has no login and listens on localhost, and an event can never do more than mark a stage as reported.
+
+129. **Stage 26's scenarios track a repository the fake GitHub does not have.** Stage 26 has no GitHub, and its scenarios must still pass once stage 27 adds a fake with a token. Against `mock/elsewhere` a read fails with `not_found`, so every state those scenarios assert stays what the events and the misses make it. This came out of reading each scenario against the stage table before any code (see KIT_FEEDBACK #59 and #67).
+
+130. **Canvas Chat's own feature will show Specify as reported until v1.6 is merged.** Addendum F is committed on the branch `v1.6-workflow`, and the owner's rule for stage 1 is the default branch. That is the tracker telling the truth about this repository's habit of merging a version at the end.

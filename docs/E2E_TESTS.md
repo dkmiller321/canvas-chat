@@ -852,3 +852,363 @@ These cannot be shown through the browser or the mock account, so each needs a u
 - With `MOCK_LLM=1`, `fetch` is never called.
 - `OPENROUTER_MANAGER_KEY` and `LOW_BALANCE_USD` are optional. A negative or non-numeric `LOW_BALANCE_USD` fails env validation with a message that names it.
 - The boundary rule and the off switch of §7.6 cover the Usage module: its route files go through its gate, and it imports no other module.
+
+## 9. Addendum F — v1.6 stages 26–29 (Workflow tracker)
+
+Same rules as above. The terms tracked project, feature, convention, gate, event, reporter, reported, verified, evidence, miss and token are defined in PRD Addendum F. Below, **the origin** is the address the suite reaches the app at, such as `http://127.0.0.1:3000`.
+
+The five states are written `not_started`, `reported`, `waiting`, `failed` and `verified`. The eight stages are numbered 1 to 8 and named `Specify`, `Prepare`, `Define done`, `Build`, `Verify`, `Review`, `Close loop` and `Maintain`.
+
+### 9.1 Harness
+
+**Runs.** The whole suite is three runs, and a container needs the same three against it.
+
+| Run | Command | What it covers |
+|---|---|---|
+| Mock | `pnpm test:e2e` | Every scenario except those tagged `@smoke` or `@modules-off` |
+| Switched off | `MODULES_OFF=1 pnpm test:e2e` | E2E-68, E2E-91 and E2E-100, on a server of its own |
+| Smoke | `RUN_SMOKE=1 pnpm test:e2e --grep @smoke` | The real services. SMOKE-8 only reads, so it runs here; SMOKE-6 still needs `RUN_VIDEO_SMOKE=1`. |
+
+**Pinned settings.** When Playwright starts the dev server itself, it also sets `UPKEEP_MAX_AGE_DAYS=8`. A server started by hand for the suite (`BASE_URL`) must use the same value.
+
+**Fake GitHub.** With `MOCK_LLM=1`, GitHub is a scripted fake (§9.4) and nothing is fetched. Whether there is a token is part of the script, whatever `GITHUB_TOKEN` holds. The default script has one.
+
+**Reset.** `POST /api/test/reset` also deletes every tracked project with its features, events and misses, empties what is kept of GitHub's answers, sets the call counters to zero and returns the fake GitHub to its default script. It deletes rows of the Workflow module's four tables only.
+
+**Switched-off run.** `MODULES_OFF=1` now starts the server with `DISABLED_MODULES=evals,video,usage,workflow`. E2E-68 and E2E-91 are unchanged and run beside E2E-100.
+
+**Test-only routes.** Like the reset, these answer 404 unless `MOCK_LLM=1`. They exist from stage 27.
+
+| Endpoint | Behaviour |
+|---|---|
+| `POST /api/test/workflow/github` | Body `{ script }`, one of the script names of §9.4. Picks the fake GitHub's script and empties what is kept, so the next read shows it. The call counters are kept. Returns 200; 400 with `{ error }` for an unknown name. |
+| `GET /api/test/workflow/calls` | `{ total, repo, file, commits, compare, pulls, pull, checks, reviews, runs }`: how many calls the fake GitHub has received since the last reset, in all and for each kind of call. A call counts whether it succeeds or fails. |
+
+**Stages 26 and 27 have no page.** Their specs use the API only. In the MCP walkthrough, make the same calls with `fetch` from a page of the app. Until stage 28 the module has no sidebar entry, and its `page` in `GET /api/modules` is null.
+
+**Stage 26 has no GitHub.** Its scenarios track the repository `mock/elsewhere`, which the fake GitHub of stage 27 does not have. From stage 27 a read of it fails with `not_found`, so the states those scenarios assert stay what the events and the misses make them, at stage 26 and at every later stage.
+
+**Polling.** The page asks `GET …/live` every 3 seconds while it is visible.
+
+### 9.2 API
+
+A body is JSON. A refused body answers 400 with `{ error }`, one sentence. An unknown id answers 404.
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/workflow/projects` | Every tracked project, oldest first: `[{ id, key, name, repo, instructionFile, ciWorkflow, upkeepWorkflow, lessonsFile }]` |
+| `POST /api/workflow/projects` | Body `{ name, repo, key?, instructionFile?, ciWorkflow?, upkeepWorkflow?, lessonsFile? }`. `repo` is `owner/name`. `key` is lower-case letters, digits, dots and hyphens, starting with a letter or a digit, at most 64 characters; left out, it is made from the repository's name. `instructionFile` defaults to `CLAUDE.md` and `ciWorkflow` to `.github/workflows/ci.yml`; the other two default to null. Returns 201 with the project; 409 with `{ error, code: "exists" }` when the key is taken. |
+| `PATCH /api/workflow/projects/:id` | Any of `name`, `repo` and the four files. Returns 200 with the project. |
+| `DELETE /api/workflow/projects/:id` | 204. Its features, events and misses go with it. |
+| `POST /api/workflow/projects/:id/features` | Body `{ key, title?, specPath?, specMarker?, testPaths?, codePaths?, branch? }`. For key `K` the defaults are title `K`, `specPath` `specs/K.md`, `specMarker` null, `testPaths` `["tests/K"]`, `codePaths` `["src/K"]` and `branch` `K`. `testPaths` and `codePaths` hold one to five paths. Returns 201 with the feature, `id` included; 409 with `code: "exists"` when the project has the key. |
+| `PATCH /api/workflow/features/:id` | Any field of the feature but its key. Returns 200 with the feature. |
+| `DELETE /api/workflow/features/:id` | 204. Its misses go with it. Its events stay. |
+| `POST /api/workflow/events` | The ingest endpoint. Body `{ project, tool, branch?, path?, stage?, at? }` and no other field. `project` is a project's key. `tool` is 1 to 100 characters. `branch` is a string or null. `path` is a path inside the repository or null. `stage` is 1 to 8 or null. `at` is an ISO time; left out, it is the time of arrival. Returns 202 with `{ ok: true }`; 400 for a refused body; 404 for an unknown project; 413 for a body over 4,096 bytes. |
+| `GET /api/workflow/projects/:id/events` | The project's events, newest first, 50 by default and at most 200 with `?limit=`: `[{ id, tool, path, branch, stage, feature, at }]`. `stage` is the event's stage as §9.2 "Events" works it out, or null. `feature` is the key of the feature it belongs to, or null. |
+| `GET /api/workflow/projects/:id/board` | The board (below). GitHub's facts are the kept ones when they are under 60 seconds old, and are read otherwise. |
+| `POST /api/workflow/projects/:id/refresh` | Reads GitHub's facts again, whatever is kept, and returns the board. |
+| `GET /api/workflow/projects/:id/live` | The board, from whatever is kept of GitHub's facts, however old. It never calls GitHub. With nothing kept, `github.status` is `unread`. |
+| `POST /api/workflow/features/:id/misses` | Body `{ what, stage, fix, pr? }`. `what` is 1 to 500 characters after trimming. `stage` is 1 to 8. `fix` is `test` or `rule`. `pr` is a whole number above 0, or null. Returns 201 with `{ id, what, stage, fix, pr }`. |
+| `PATCH /api/workflow/misses/:id` | Body `{ pr }`, a number or null. Returns 200 with the miss. |
+| `DELETE /api/workflow/misses/:id` | 204 |
+
+No route changes or removes an event: any other method on `/api/workflow/events` or on `…/projects/:id/events` answers 405.
+
+A path, wherever one is given, is relative, uses forward slashes, has no `..` or empty part, no drive letter, and is at most 300 characters. Anything else is refused with 400.
+
+Adding, changing or removing a project's feature or miss, and changing the project, empties what is kept of GitHub's facts for that project. An event does not.
+
+Every `/api/workflow/*` and `/api/test/workflow/*` route answers 404 while the module is switched off.
+
+**The board.**
+
+```
+{
+  project:  { id, key, name, repo, defaultBranch, instructionFile, ciWorkflow, upkeepWorkflow, lessonsFile },
+  github:   { status: "ok", readAt } | { status: "setup" } | { status: "unread" }
+          | { status: "error", readAt, code, message },
+  live:     { active, last, recent },
+  features: [{ id, key, title, branch, specPath, specMarker, testPaths, codePaths,
+               currentStage, merged, pr, attention: { failed, waiting }, stages, misses }],
+  metrics:  { misses, closed, rules, tests, byStage, mostMissed }
+}
+```
+
+- `project.defaultBranch` is null until GitHub's facts have been read.
+- `github.status` is `setup` when there is no token. `readAt` is when the facts were read, as an ISO time. A failed read's `code` is `token_rejected` (GitHub answered 401), `not_found` (it has no such repository that the token can read), `rate_limited`, `unreachable` (no answer within 10 s) or `provider_error` (anything else). Its `message` is one or two plain sentences.
+- `live.last` is the newest event or null, and `live.recent` the ten newest, newest first. An event here is `{ id, tool, path, branch, stage, stageName, feature, at }`, where `feature` is `{ key, title }` or null. `live.active` is true while the newest event arrived under 120 seconds ago.
+- `features` are in the order they were added. `stages` has eight entries in order: `{ stage, name, state, reported, detail, evidence }`. `reported` is true when an event of the feature reports the stage, whatever `state` is. `detail` is one sentence. `evidence` is `{ label, url }` or null.
+- `currentStage` is the column of PRD Addendum F, "The column a card is in". `merged` is true when the feature's pull request is merged. `pr` is `{ number, state, url }` with `state` `open`, `merged` or `closed`, or null. `attention` counts the feature's stages that are `failed` and `waiting`.
+- A feature's `misses` are oldest first: `{ id, what, stage, fix, pr, state, url }`. `url` is the pull request's page, or null without a `pr`. `state` is `closed` when GitHub shows the pull request merged, `open` when the miss has no pull request or GitHub shows it unmerged or missing, and `unknown` when the miss names a pull request and GitHub's facts are missing.
+- `metrics.misses` counts the project's misses. `closed`, `rules` and `tests` count the misses whose pull request is merged: all of them, those with fix `rule`, and those with fix `test`. All three are null while GitHub's facts are missing. `byStage` has eight entries, `{ stage, name, misses }`. `mostMissed` is the stage with the most misses, the earliest of them on a tie, or null when there are none.
+
+**Events.** An event belongs to the feature of its project whose `branch` equals the event's. Its stage is the one it was sent with, or else, from its path: 1 when the path is the feature's `specPath`; 2 when it is the project's `instructionFile` or `ciWorkflow`; 3 when it is at or under one of the feature's `testPaths`; 4 when it is at or under one of its `codePaths`; 7 when it is the project's `lessonsFile`; otherwise none. The rules are tried in that order. Rules 2 and 7 need no feature.
+
+**Evidence links**, with `R` for `https://github.com/<repo>` and `main` for the default branch:
+
+| Stage | `evidence.url` |
+|---|---|
+| 1 | `R/blob/main/<specPath>` |
+| 2 | `R/blob/main/<instructionFile>` |
+| 3 | `R/commit/<sha>` of the test paths' first commit |
+| 4 | The pull request's page when there is one, otherwise `R/commits/<branch>` |
+| 5 | `R/commit/<sha>/checks` for the latest commit |
+| 6 | The pull request's page |
+| 7 | `R/blob/main/<lessonsFile>`, when the project names one |
+| 8 | The run's page |
+
+A stage has no evidence while GitHub's facts are missing, or while there is nothing on GitHub to point at.
+
+### 9.3 Selectors
+
+| testid | Element |
+|---|---|
+| `workflow-link` | Sidebar link to `/workflow` (from stage 28) |
+| `workflow-empty` | Shown in place of the board while there is no tracked project |
+| `project-picker` | A `<select>` of the tracked projects; each option's value is a project's key. Choosing one opens `/workflow?project=<key>`. |
+| `workflow-refresh` | Reads GitHub's facts again. Disabled while it is reading. |
+| `github-status` | GitHub's state for the project; has `data-status` (`ok`, `setup`, `unread` or `error`) |
+| `github-read-at` | Inside `github-status` when the facts were read; has `data-time`, the board's `readAt` |
+| `github-setup` | The note shown while there is no token |
+| `github-error` | Shown when the read failed; has `data-code` |
+| `live-strip` | The strip; has `data-active` (`true` or `false`). With no event it contains `No activity yet`. |
+| `live-last` | The latest event; has `data-tool` and `data-stage` (empty for an event with no stage). It contains the path, the stage's name and the feature's title, where the event has them. |
+| `live-recent-toggle` | Opens and closes the list of the ten latest events |
+| `live-event` | One event in the open list (multiple), newest first; has `data-tool` and `data-stage` |
+| `board` | The board |
+| `board-column` | One stage's column (8), in order; has `data-stage` and `data-count`, and contains the stage's name |
+| `feature-card` | A feature's card, inside the column of its `currentStage`; has `data-feature-key`, `data-stage`, `data-failed` and `data-waiting`. It can be focused, and opens with a click or the Enter key. |
+| `gate` | One stage's mark on a card (8), in order; has `data-stage` and `data-state` |
+| `feature-detail` | The opened card; has `data-feature-key` |
+| `feature-pr` | Inside `feature-detail`: a link to the feature's pull request. Absent without one. |
+| `stage-row` | One stage in `feature-detail` (8), in order; has `data-stage` and `data-state`, and contains the state in words and the stage's sentence |
+| `stage-evidence` | Inside a `stage-row`: a link to the evidence, opening in a new tab. Absent when the stage has none. |
+| `feature-delete` | Inside `feature-detail`: removes the feature (from stage 29) |
+| `project-name` / `project-repo` / `project-submit` / `project-error` | The form that adds a project, and its inline error (from stage 29) |
+| `feature-add` | Opens the form that adds a feature (from stage 29) |
+| `feature-key` / `feature-title` / `feature-spec` / `feature-marker` / `feature-tests` / `feature-code` / `feature-branch` | The feature form's fields. Test paths and implementation paths are typed one to a line. |
+| `feature-submit` / `feature-error` | Adds the feature; the form's inline error |
+| `miss-what` / `miss-stage` / `miss-fix-test` / `miss-fix-rule` / `miss-pr` | The miss form inside `feature-detail`: a text field, a `<select>` whose values are 1 to 8, two radios, and a number field |
+| `miss-submit` / `miss-error` | Logs the miss; the form's inline error |
+| `miss-item` | One miss of the opened feature (multiple), oldest first; has `data-state` and `data-stage`. It links to the pull request when it has one. |
+| `miss-delete` | Inside a `miss-item`: removes the miss |
+| `metric-misses` / `metric-closed` / `metric-rules` / `metric-tests` | The four counts; each has `data-value`, a number, or `unknown` while GitHub's facts are missing |
+| `metric-most-missed` | The stage that misses most; has `data-stage` and contains the stage's name. Absent while there is no miss. |
+| `miss-bar` | One stage's bar in the chart (8), in order; has `data-stage` and `data-count` |
+| `miss-table-row` | One stage's row in the table under the chart (8), in order; has `data-stage` and `data-count` |
+| `metrics-empty` | Shown in place of the chart and the table while the project has no miss |
+| `setup-open` | Opens the setup panel |
+| `setup-panel` | The setup panel |
+| `hooks-snippet` | The snippet for `.claude/settings.json`, as text |
+| `hooks-copy` / `reporter-copy` | Copy the snippet and the reporter script to the clipboard |
+| `reporter-script` | The reporter script, as text |
+| `hooks-docs-date` | The date the hook format was read from Claude Code's docs |
+
+**Fixed strings.** The states in words are `Not started`, `Reported`, `Waiting on you`, `Failed` and `Verified`. The reporter is saved in a tracked repository as `.claude/hooks/workflow-report.mjs`.
+
+**The hooks snippet** is this JSON, with the origin and the project's key filled in:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/workflow-report.mjs", "<origin>", "<key>"],
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### 9.4 Mock scripts
+
+The script is picked with `POST /api/test/workflow/github`. Every script is S57 with the changes listed. A commit written `a1` has the sha `a1` followed by 38 zeros.
+
+| Script | Name | Fake GitHub |
+|---|---|---|
+| S57 | `default` | There is a token. One repository, `mock/tracked`, as described below. Any other repository is not found. |
+| S58 | `no-token` | There is no token. Nothing is ever called. |
+| S59 | `token-rejected` | Every call answers 401 |
+| S60 | `rate-limited` | Every call is refused for the rate limit |
+| S61 | `unreachable` | Every call fails without an answer |
+| S62 | `moved-on` | Pull request 2 has one approving review, and pull request 5 is merged |
+| S63 | `checks-running` | On commit `b9`, the check `test` is still in progress |
+| S64 | `upkeep-stale` | The upkeep job's last scheduled run was 20 days ago |
+
+**The repository `mock/tracked` of S57.** Its default branch is `main`.
+
+- **Files on `main`:** `CLAUDE.md`, `.github/workflows/ci.yml`, `.github/workflows/upkeep.yml`, `docs/LESSONS.md`, `specs/alpha.md`, `specs/beta.md`, and `docs/PRD.md`, whose text holds the line `## Addendum F`.
+- **Upkeep:** the last scheduled run of `.github/workflows/upkeep.yml` succeeded 2 days ago. Its page is `https://github.com/mock/tracked/actions/runs/800`.
+
+| | `alpha` | `beta` | `gamma` | `delta` |
+|---|---|---|---|---|
+| First commit under `tests/<key>` | `a1` | `b1` | `c2` | none |
+| First commit under `src/<key>` | `a2` | `b2` | `c1` | none |
+| Order of the two | `a1` is an ancestor of `a2` | `b1` is an ancestor of `b2` | `c1` is an ancestor of `c2`: the implementation came first | — |
+| Branch `<key>` | deleted | 3 commits ahead of `main`; the latest is `b9`, "stage 4: beta build" | 2 commits ahead; the latest is `c9`, "wip" | not on GitHub |
+| Pull request | 1, merged, head `a9` | 2, open, head `b9` | 3, open, head `c9` | none |
+| Check runs of the head | `test` and `lint` succeeded | `test` and `lint` succeeded | `test` failed, `lint` succeeded | — |
+| Reviews | one approves | none | one asks for changes | — |
+
+A pull request's page is `https://github.com/mock/tracked/pull/<number>`. Three more pull requests exist for misses to name: 4 is merged, 5 is open, and 6 was closed without merging. Any other number is not on GitHub.
+
+### 9.5 Scenarios
+
+"Track" means: add the project `{ name: "Tracked", repo: "mock/tracked", upkeepWorkflow: ".github/workflows/upkeep.yml", lessonsFile: "docs/LESSONS.md" }`, whose key is then `tracked`, and add to it the features named, each with its key alone, in the order given. "Pick" means `POST /api/test/workflow/github` with that script name, which must return 200. "Post an event" means `POST /api/workflow/events` with the project's key and the fields given, which must return 202. "The calls" is `total` of `GET /api/test/workflow/calls`. "Stage N of a feature" is that entry of the feature's `stages` on the board.
+
+**Stage 26 — Tracker engine**
+
+**E2E-97 @stage26 projects and features (W2, W3).** `GET /api/modules` lists `workflow`, switchable and enabled, with no tools and no artifact kinds. `GET /api/workflow/projects` returns an empty list. Adding `{ name: "Elsewhere", repo: "mock/elsewhere" }` returns 201 with key `elsewhere`, `instructionFile` `CLAUDE.md`, `ciWorkflow` `.github/workflows/ci.yml`, and `upkeepWorkflow` and `lessonsFile` null. Each of these returns 400 with an `error`: no name, the repo `not a repo`, the repo `https://github.com/mock/elsewhere`, and the key `Has Spaces`. Adding the first body again returns 409 with `code` `exists`, and the list still holds one project.
+- Adding the feature `{ key: "csv-export" }` returns 201 with title `csv-export`, `specPath` `specs/csv-export.md`, `specMarker` null, `testPaths` `["tests/csv-export"]`, `codePaths` `["src/csv-export"]` and `branch` `csv-export`.
+- Adding `{ key: "v1.6-workflow", title: "Workflow tracker", specPath: "docs/PRD.md", specMarker: "## Addendum F", testPaths: ["e2e/stage26.spec.ts", "e2e/workflow-helpers.ts"], codePaths: ["src/modules/workflow", "src/app/api/workflow"], branch: "v1.6-workflow" }` returns 201 with every field as sent.
+- Each of these returns 400: the key `Bad Key`, six `testPaths`, and a feature whose `specPath` is `/etc/passwd`, `../secrets.md` or `C:\specs\x.md`. The key `csv-export` again returns 409.
+- The board has both features, in the order added. Each has eight stages with the names of this section in order, every `state` `not_started`, every `reported` false and every `evidence` null. `currentStage` is 1, `merged` is false, `pr` is null, `attention` is `{ failed: 0, waiting: 0 }` and `misses` is empty. `live` is `{ active: false, last: null, recent: [] }`.
+- `PATCH` on the first feature with `{ title: "CSV export", branch: "feature/csv" }` returns 200, and the board shows both.
+- `DELETE` on the second feature returns 204, and the board has one. `DELETE` on the project returns 204: the list is empty and the board answers 404. A board, a feature and a miss with an unknown id each answer 404.
+
+**E2E-98 @stage26 events and reported stages (W4, W5, W6).** Add the project `{ name: "Elsewhere", repo: "mock/elsewhere", lessonsFile: "docs/LESSONS.md" }` and the feature `csv-export`.
+- Post an event `{ tool: "Edit", branch: "main", path: "CLAUDE.md" }`: stage 2 of the feature is `not_started`, because the event is not on its branch, and the event is listed with `feature` null and `stage` 2.
+- Post, on branch `csv-export`: `Write` on `specs/csv-export.md`. Stage 1 is `reported`, with `reported` true and `evidence` null, and `currentStage` is 1.
+- Then `Edit` on `CLAUDE.md`: stage 2 is `reported`, and `currentStage` is 2.
+- Then `Write` on `tests/csv-export/export.test.ts`: stage 3 is `reported`, and `currentStage` is 3.
+- Then `Edit` on `src/csv-export/index.ts`: stage 4, and `currentStage` is 4.
+- Then `{ tool: "Bash", branch: "csv-export", stage: 5 }` with no path: stage 5, and `currentStage` is 5.
+- Then `Edit` on `README.md`: no stage changes. Then `Edit` on `docs/LESSONS.md`: stage 7 is `reported`, and `currentStage` is still 5. Stages 6 and 8 are `not_started`. No stage is `verified`.
+- `live.active` is true. `live.last` has tool `Edit`, path `docs/LESSONS.md`, stage 7, `stageName` `Close loop` and `feature.key` `csv-export`. `live.recent` holds eight events, newest first.
+- `GET …/events` lists the eight, newest first. The `README.md` event has `stage` null and `feature` `csv-export`. `?limit=3` returns three.
+- An event sent with `at` `2026-01-02T03:04:05.000Z` is listed with that `at`.
+- Late registration: post `Edit` on `src/later/a.ts` on branch `later`, then add the feature `later`. Its stage 4 is `reported` and its `currentStage` is 4.
+- Each of these returns 400 and adds no event: no `tool`; `stage` 9; `at` `yesterday`; the paths `/abs/x.ts`, `a/../b.ts` and `C:\x.ts`; a body with the extra field `content: "secret"`; and a body with the extra field `tool_input: { file_path: "x", content: "secret" }`. `{ project: "nope", tool: "Edit" }` returns 404. A body of 5,000 bytes returns 413.
+- `DELETE` and `PUT` on `/api/workflow/events`, and `DELETE` on `…/projects/<id>/events`, each return 405.
+
+**E2E-99 @stage26 misses and metrics (W16, W17).** In a chat, send `Write a document about coffee`. Add the project `{ name: "Elsewhere", repo: "mock/elsewhere" }` and the features `one` and `two`.
+- `metrics` is `misses` 0, `closed`, `rules` and `tests` null, `byStage` eight entries of 0 with the stage names, and `mostMissed` null.
+- Log on `one`: `{ what: "  The export dropped the header row  ", stage: 5, fix: "test" }`. It returns 201 with `what` trimmed and `pr` null. Stage 7 of `one` is `waiting`, `attention.waiting` is 1, and `currentStage` is still 1. The miss is listed with `state` `open` and `url` null.
+- `PATCH` the miss with `{ pr: 12 }`: 200. Stage 7 of `one` is `reported`. The miss has `state` `unknown` and `url` `https://github.com/mock/elsewhere/pull/12`.
+- Log on `one` `{ what: "No rule against skipping the lint step", stage: 5, fix: "rule", pr: 13 }`, and on `two` `{ what: "A test was written after its code", stage: 3, fix: "rule" }`. `metrics.misses` is 3, `byStage` has 2 for stage 5 and 1 for stage 3, and `mostMissed` is 5. Stage 7 of `two` is `waiting`.
+- Log one more on `two` for stage 3: stages 3 and 5 both have 2, and `mostMissed` is 3, the earlier.
+- Each of these returns 400: `stage` 0, `fix` `other`, a `what` of spaces only, a `what` of 501 characters, and `pr` 0, −1 and 1.5. A miss for an unknown feature returns 404.
+- `DELETE` the last miss returns 204, and `metrics.misses` is 3.
+- The user's data is untouched: `GET /api/conversations` lists exactly one conversation, and its document is at version 1. After `POST /api/test/reset`, `GET /api/workflow/projects` is empty and the conversation is gone too.
+
+**E2E-100 @stage26 @modules-off Workflow switched off (W1).** On a server started with `DISABLED_MODULES=evals,video,usage,workflow`: `workflow` is in `GET /api/modules` and is not enabled. On `/` there is no `workflow-link`. `GET /workflow`, `GET /api/workflow/projects`, `POST /api/workflow/projects`, `POST /api/workflow/events`, `GET /api/test/workflow/calls` and `POST /api/test/workflow/github` each answer 404. `POST /api/test/reset` returns 200.
+
+**Stage 27 — GitHub facts**
+
+**E2E-101 @stage27 verified stages and their evidence (W7, W8).** Track `alpha` and `beta`. The board's `github.status` is `ok` with a `readAt`, and `project.defaultBranch` is `main`.
+- `alpha`: stages 1 to 6 and 8 are `verified`, and stage 7 is `not_started`. `merged` is true, `pr` is `{ number: 1, state: "merged", url: "https://github.com/mock/tracked/pull/1" }`, `currentStage` is 8 and `attention` is `{ failed: 0, waiting: 0 }`. Its evidence links are, for stages 1 to 6 and 8: `https://github.com/mock/tracked/blob/main/specs/alpha.md`; `…/blob/main/CLAUDE.md`; `…/commit/<a1>`; `…/pull/1`; `…/commit/<a9>/checks`; `…/pull/1`; and `https://github.com/mock/tracked/actions/runs/800`. The sentence of stage 8 contains `2 days ago`. Every stage has a non-empty `detail`.
+- `beta`: stages 1 to 5 and 8 are `verified`, stage 6 is `waiting` and stage 7 is `not_started`. `merged` is false, `pr.number` is 2 with `state` `open`, `currentStage` is 6 and `attention` is `{ failed: 0, waiting: 1 }`. The sentence of stage 4 contains `3 commits` and `stage 4: beta build`. The evidence of stage 6 is `https://github.com/mock/tracked/pull/2`.
+- An event cannot verify: post `{ tool: "Bash", branch: "beta", stage: 6 }`. Stage 6 of `beta` is still `waiting`, now with `reported` true.
+- No stage of either feature has `reported` true except that one.
+
+**E2E-102 @stage27 failed, waiting and missing gates (W7, W8).** Track `gamma` and `delta`.
+- `gamma`: stage 1 is `not_started`, 2 is `verified`, 3 is `failed`, 4 is `verified`, 5 is `failed`, 6 is `failed`, 7 is `not_started`. `currentStage` is 6 and `attention` is `{ failed: 3, waiting: 0 }`. The sentence of stage 3 contains `implementation`, and the sentence of stage 5 contains `test`. Post `Write` on `specs/gamma.md` on branch `gamma`: stage 1 is `reported`.
+- `delta`: stage 2 and stage 8 are `verified` and every other stage is `not_started`. `currentStage` is 1 and `pr` is null. Post `Edit` on `src/delta/a.ts` on branch `delta`: stage 4 is `reported` and `currentStage` is 4.
+- A marker: add the feature `{ key: "marked", specPath: "docs/PRD.md", specMarker: "## Addendum Z" }`. Its stage 1 is `not_started` and its sentence contains `Addendum Z`. `PATCH` it with `{ specMarker: "## Addendum F" }`: stage 1 is `verified`.
+- Misses on `gamma`: log one with `pr` 4. Stage 7 is `verified`, and the miss has `state` `closed`. Log one with `pr` 5: stage 7 is `waiting`, and that miss is `open`. Log one with `pr` 6: stage 7 is `failed`. Delete it and log one with `pr` 99: stage 7 is `failed`. Delete that one too: stage 7 is `waiting`. With the first of fix `rule` and the second of fix `test`, `metrics` is `misses` 2, `closed` 1, `rules` 1 and `tests` 0.
+- A merged feature with an open miss: add the feature `alpha`, whose `currentStage` is 8. Log a miss on it with no `pr`: `currentStage` is 7. `PATCH` the miss with `{ pr: 4 }`: `currentStage` is 8, and stage 7 is `verified`.
+
+**E2E-103 @stage27 the token, and reads that fail (W9, W10, W11).** Track `alpha` and `delta`, and post `Edit` on `src/delta/a.ts` on branch `delta`.
+- Pick `no-token`. The board's `github` is `{ status: "setup" }` and `project.defaultBranch` is null. Every stage of `alpha` is `not_started` with no evidence. Stage 4 of `delta` is `reported`. `metrics.closed` is null. The calls are 0.
+- Pick `token-rejected`: `github.status` is `error` with `code` `token_rejected`, a `readAt` and a non-empty `message`. Stage 4 of `delta` is still `reported`, and no stage is `verified`.
+- Pick `rate-limited`: the code is `rate_limited`. Pick `unreachable`: the code is `unreachable`.
+- Pick `default`, and add the project `{ name: "Elsewhere", repo: "mock/elsewhere" }`: its board has `github.status` `error` with code `not_found`.
+- No `message` above contains `ghp_` or `github_pat_`, and neither does the text of any board above.
+
+**E2E-104 @stage27 the keep, Refresh and the strip's read (W12, W15).** Track `alpha` and `beta`. The calls are 0.
+- `GET …/board`: the calls are N, with N above 0 and at most 20. A second `GET …/board`: the calls are still N, and `github.readAt` is unchanged.
+- `GET …/live`: the calls are still N. Its `github.readAt` and its `features` equal the board's.
+- `POST …/refresh` returns 200 with the board: the calls are 2N, and `readAt` is later.
+- A write empties the keep: log a miss on `beta` with `pr` 5, then `GET …/board`. The calls are above 2N, and stage 7 of `beta` is `waiting`.
+- Pick `moved-on`. `GET …/live` has `github.status` `unread`, no stage `verified`, and adds no call. `GET …/board`: stage 6 of `beta` is `verified` and so is stage 7.
+- Pick `checks-running`: stage 5 of `beta` is `not_started`, and its sentence contains `still running`. Post `{ tool: "Bash", branch: "beta", stage: 5 }`: stage 5 is `reported`, and the calls did not change.
+- Pick `upkeep-stale`: stage 8 of `alpha` is `failed`, and its sentence contains `20 days`.
+- Pick `unreachable` and `GET …/board` twice: both answers are the same, and the calls grew once, not twice.
+- After `POST /api/test/reset` the calls are 0.
+
+**Stage 28 — Workflow page**
+
+**E2E-105 @stage28 the page and the board (W1, W13, U29, U31).** `workflow` has the page `/workflow` in `GET /api/modules`. On `/`, click `workflow-link`: the URL ends in `/workflow`, and the link has `data-module-id` `workflow`. The page has one `h1`. `workflow-empty` is visible and there is no `board`.
+- Track `alpha`, `beta`, `gamma` and `delta`, and reload. `board` is visible with eight `board-column`s, whose `data-stage` runs from 1 to 8 and which contain the eight stage names in order.
+- There are four `feature-card`s. The one for `alpha` is inside the column for stage 8, `beta` and `gamma` inside the one for 6, and `delta` inside the one for 1; each card's `data-stage` says the same. The columns' `data-count` are 1 for stage 1, 2 for stage 6, 1 for stage 8 and 0 for the rest.
+- The `beta` card has eight `gate`s whose `data-state` are, in order: `verified` five times, `waiting`, `not_started`, `verified`. It has `data-waiting` 1 and `data-failed` 0. The `gamma` card has `data-failed` 3.
+- `github-status` has `data-status` `ok`, and `github-read-at` has a `data-time` within the last two minutes. There is no `github-setup` and no `github-error`.
+- Add the project `{ name: "Elsewhere", repo: "mock/elsewhere" }` through the API and reload: `project-picker` has two options and shows `tracked`. Choose `elsewhere`: the URL contains `project=elsewhere`, there is no `feature-card`, and `github-error` has `data-code` `not_found`.
+
+**E2E-106 @stage28 an opened card (W8, W14, U30, U32).** Track `alpha`, `beta` and `gamma`, and open `/workflow`. Click the `beta` card: `feature-detail` has `data-feature-key` `beta`, and `feature-pr` links to `https://github.com/mock/tracked/pull/2`.
+- It has eight `stage-row`s, with the same `data-state` as the card's gates. The row for stage 6 contains `Waiting on you`, the row for stage 1 contains `Verified`, and the row for stage 4 contains `stage 4: beta build`.
+- The `stage-evidence` of stage 1 has the `href` `https://github.com/mock/tracked/blob/main/specs/beta.md`, `target` `_blank` and a `rel` containing `noopener`. The one of stage 6 links to `https://github.com/mock/tracked/pull/2`, and the one of stage 7 to `https://github.com/mock/tracked/blob/main/docs/LESSONS.md`.
+- Pick `moved-on` and click `workflow-refresh`. Once it is enabled again, the row for stage 6 has `data-state` `verified`, and the `beta` card has `data-waiting` 0.
+- By keyboard: focus the `gamma` card and press Enter. `feature-detail` has `data-feature-key` `gamma`, and its row for stage 3 has `data-state` `failed` and contains `Failed`. Its row for stage 1 has no `stage-evidence`, because the spec is not on GitHub, and every one of its eight rows has a sentence.
+
+**E2E-107 @stage28 without a token, and a failed read (W9, W11, W12, U37).** Track `alpha` and `delta`, and post `Edit` on `src/delta/a.ts` on branch `delta`. Pick `no-token` and open `/workflow`.
+- `github-setup` is visible and contains `GITHUB_TOKEN`, `github.com/settings/personal-access-tokens` and `read-only`. `github-status` has `data-status` `setup`. There is no `github-error` and no `github-read-at`.
+- Every `gate` of the `alpha` card is `not_started`. The `delta` card is in the column for stage 4, and its gate for stage 4 is `reported`. The calls are 0.
+- Pick `token-rejected` and click `workflow-refresh`: `github-error` is visible with `data-code` `token_rejected`, `github-setup` is gone, the gate for stage 4 of `delta` is still `reported`, and `workflow-refresh` is enabled. Note the calls. Reload: the calls are unchanged, and `github-error` is still shown.
+- Pick `default` and click `workflow-refresh`: there is no `github-error`, and the gate for stage 1 of `alpha` is `verified`.
+
+**E2E-108 @stage28 the live strip (W15, U33).** Track `alpha` and `delta`, and open `/workflow`. `live-strip` has `data-active` `false` and contains `No activity yet`. Note the calls.
+- Post `Edit` on `src/delta/a.ts` on branch `delta`. Within 10 s, with no reload: `live-strip` has `data-active` `true`; `live-last` has `data-tool` `Edit` and `data-stage` `4`, and contains `src/delta/a.ts`, `Build` and `delta`; the `delta` card's gate for stage 4 is `reported`; and the `delta` card is inside the column for stage 4.
+- Post `Write` on `specs/delta.md` and then `{ tool: "Bash", branch: "delta", stage: 5 }`. Within 10 s `live-last` has `data-tool` `Bash` and `data-stage` `5`. Click `live-recent-toggle`: there are three `live-event`s, the first with `data-tool` `Bash` and the last with `data-tool` `Edit`.
+- After two more answers from `…/live`, the calls are what they were.
+- While hidden: the spec makes the page report itself hidden and fires `visibilitychange`. Over the next 7 s no request goes to `…/live`. Post `Edit` on `src/delta/b.ts` meanwhile. Make the page visible again: within 10 s `live-last` contains `src/delta/b.ts`.
+
+**Stage 29 — Misses, metrics and setup**
+
+**E2E-109 @stage29 a project and a feature from the page (W20, U36).** Open `/workflow` with no project. Fill `project-name` with `Tracked` and `project-repo` with `not a repo`, and click `project-submit`: `project-error` is visible and `GET /api/workflow/projects` is empty. Fill `project-repo` with `mock/tracked` and submit: `board` is visible with no `feature-card`, and the API lists one project with key `tracked`.
+- Click `feature-add` and fill `feature-key` with `beta`: `feature-spec` holds `specs/beta.md`, `feature-tests` holds `tests/beta`, `feature-code` holds `src/beta` and `feature-branch` holds `beta`. Click `feature-submit`: a `feature-card` for `beta` is inside the column for stage 6.
+- Click `feature-add`, fill `feature-key` with `Bad Key` and submit: `feature-error` is visible and there is still one card.
+- Fill `feature-key` with `marked`, `feature-title` with `A marked spec`, `feature-spec` with `docs/PRD.md` and `feature-marker` with `## Addendum F`, and submit: there are two cards. The `marked` card contains `A marked spec`, and its gate for stage 1 is `verified`.
+- Open the `marked` card and click `feature-delete`, confirming if asked: there is one card, and the API's board has one feature.
+
+**E2E-110 @stage29 misses on the page (W16, U34).** Track `beta`, open `/workflow` and click the `beta` card. There is no `miss-item`.
+- Click `miss-submit` with `miss-what` empty: `miss-error` is visible and there is no `miss-item`.
+- Fill `miss-what` with `The export dropped the header row`, choose `5` in `miss-stage`, check `miss-fix-rule`, fill `miss-pr` with `5` and click `miss-submit`: there is one `miss-item`, with `data-state` `open` and `data-stage` `5`, containing the text and a link to `https://github.com/mock/tracked/pull/5`. The row for stage 7 has `data-state` `waiting`, and the `beta` card has `data-waiting` 2. `miss-what` is empty again.
+- Log a second with `miss-fix-test` and `miss-pr` `4`: there are two items, the second with `data-state` `closed`. The row for stage 7 is still `waiting`.
+- Click `miss-delete` in the first item, confirming if asked: there is one item, the row for stage 7 has `data-state` `verified`, and the `beta` card has `data-waiting` 1. The API's board shows one miss on `beta`.
+
+**E2E-111 @stage29 loop metrics (W17, U35).** Track `alpha` and `beta`, and open `/workflow`: `metric-misses` has `data-value` 0, `metrics-empty` is visible, and there is no `miss-bar` and no `metric-most-missed`.
+- Through the API, log on `beta` a miss for stage 5 with fix `rule` and `pr` 4, one for stage 5 with fix `test` and `pr` 5, and one for stage 3 with fix `rule` and no `pr`; and on `alpha` one for stage 5 with fix `test` and `pr` 4. Reload.
+- `metric-misses` has `data-value` 4, `metric-closed` 2, `metric-rules` 1 and `metric-tests` 1. `metric-most-missed` has `data-stage` 5 and contains `Verify`.
+- There are eight `miss-bar`s in stage order: the one for stage 5 has `data-count` 3, the one for stage 3 has 1, and the rest have 0. There are eight `miss-table-row`s with the same counts, and the row for stage 5 contains `Verify` and `3`. There is no `metrics-empty`.
+- Pick `no-token` and click `workflow-refresh`: `metric-misses` still has 4, and `metric-closed`, `metric-rules` and `metric-tests` have `data-value` `unknown`.
+
+**E2E-112 @stage29 the setup panel and the reporter (W18, W19, U36).** Track `delta` and open `/workflow`. Click `setup-open`: `setup-panel` is visible and contains `.claude/settings.json` and `.claude/hooks/workflow-report.mjs`. `hooks-docs-date` contains `Dec 21, 2026`.
+- The text of `hooks-snippet` is JSON, and equals the snippet of §9.3 with the origin and `tracked` filled in.
+- Clicking `hooks-copy` puts that text on the clipboard, and clicking `reporter-copy` puts the text of `reporter-script` there (compare with line endings normalised; grant `clipboard-read`).
+- The reporter runs. The spec saves the text of `reporter-script` as a file, makes an empty folder that is a Git repository on branch `delta`, and runs the file with Node, with the origin and `tracked` as its arguments and `CLAUDE_PROJECT_DIR` set to the folder. On standard input it gets a `PostToolUse` input for `Write`, whose `tool_input` has `file_path`, the absolute path of `src/delta/secret.ts` in that folder with the platform's own separators, and `content` `TOP-SECRET-CONTENT`. It exits with code 0. Within 10 s the project's newest event has tool `Write`, path `src/delta/secret.ts`, branch `delta`, stage 4 and feature `delta`; on the page, `live-last` contains `src/delta/secret.ts` and the `delta` card's gate for stage 4 is `reported`.
+- Run it again with a `PostToolUse` input for `Bash` whose `tool_input.command` is `pnpm test --reporter=SECRET-FLAG`: the newest event has tool `Bash`, stage 5 and `path` null.
+- The text of `GET …/events?limit=200` contains neither `TOP-SECRET-CONTENT` nor `SECRET-FLAG`.
+- Run it with the address `http://127.0.0.1:9` in place of the origin: it exits with code 0 within 5 s.
+
+**Smoke — a real repository**
+
+**SMOKE-8 @smoke a real repository's board (W7, W10).** It only reads, so it costs nothing and runs with `RUN_SMOKE=1` alone. Add a project for the repository in `SMOKE_GITHUB_REPO`, or `dkmiller321/canvas-chat` when that is not set, with a key made for this run, and one feature `{ key: "smoke", specPath: "docs/PRD.md", specMarker: "## Addendum A", testPaths: ["e2e"], codePaths: ["src"], branch: "smoke-no-such-branch" }`. `GET …/board` returns 200. When the test's environment has `GITHUB_TOKEN`: `github.status` is `ok`, `project.defaultBranch` is not empty, stages 1 and 2 of the feature are `verified`, each with an evidence link that starts with `https://github.com/`, stage 4 is `not_started`, and the response text does not contain the token. When it has none, `github.status` is `setup` and no stage is `verified`. The project is removed at the end, whatever happened.
+
+### 9.6 Covered by unit tests, not E2E
+
+These cannot be shown through the browser or the fake GitHub, so each needs a unit test before its stage is done:
+
+- The stage of a path, rule by rule and in order: a file under both a test path and an implementation path is a test; a path that only starts like another (`src/alpha-two` against `src/alpha`) is not under it; a project file needs no feature (W6).
+- The state of every stage as a function of GitHub's facts, with one case for each cell of the table in PRD Addendum F, and these edges: tests and no implementation; implementation and no tests; both in one commit; neither commit an ancestor of the other; a branch that is not ahead and has no pull request; a pull request whose branch is deleted; no check runs; a check that was skipped or neutral; a check still running beside one that failed; a reviewer who approved and then asked for changes, and the reverse; comment-only and dismissed reviews; two reviewers who disagree; no upkeep workflow; a run exactly `UPKEEP_MAX_AGE_DAYS` old; a run that failed; a workflow that never ran (W7).
+- Nothing an event says verifies: with every stage reported and no facts from GitHub, no stage is `verified`; and with facts, a reported stage never hides a `failed` or `waiting` one (W7).
+- The column of a card: merged; merged with an open miss; the furthest of stages 1 to 6 with a sign of the feature's own; stage 2 verified for the project alone moves nothing; a miss moves nothing before the merge; nothing at all is stage 1 (W13).
+- The metrics: the counts, the tie that goes to the earlier stage, and `closed`, `rules` and `tests` null without GitHub's facts (W17).
+- The real GitHub client sends GET requests and nothing else, each with the token as a bearer token. It reads GitHub's documented answers, ignores a field it does not know, and follows the last page when a path has more commits than one page holds (W10).
+- Each failure becomes its code: 401; 404 on the repository; 403 and 429 with the rate limit used up; another status; an unreadable body; a network error; no answer within 10 seconds. A file, a branch or a pull request that is not there is an answer, not a failure. A refused check-runs call falls back to the commit's workflow runs. No message, whatever GitHub's body says, contains the token (W10, W11).
+- The keep: facts are reused for 60 seconds and read again after that; a failed read is kept as well; two requests at the same moment make one read; a refresh always reads; a write to the project's features or misses empties it; the strip's read never calls (W12, W15).
+- With `MOCK_LLM=1`, `fetch` is never called. Without a token the real client makes no call.
+- The ingest body: its closed set of fields, the 4,096-byte limit, and the path rules (W4).
+- The reporter, run as a program on documented hook inputs: it keeps the tool name, the path, the branch and the time; a Windows path becomes a relative one with forward slashes; a file outside the project is sent with no path; the test commands of the common runners are stage 5 and other commands are not; it posts nothing for input it cannot read; it exits 0 when the server is down, and within 2 seconds when the server does not answer (W19).
+- `GITHUB_TOKEN` and `UPKEEP_MAX_AGE_DAYS` are optional. A negative or non-numeric `UPKEEP_MAX_AGE_DAYS` fails env validation with a message that names it.
+- The boundary rule and the off switch of §7.6 cover the Workflow module: its route files go through its gate, and it imports no other module.
+
+W21 to W26 have no scenario: W21 and W22 are covered by unit tests, and W23 to W26 are P2.

@@ -357,3 +357,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 96. **[verify] A voice-over can be checked without ears.** Each clip was sent back through speech-to-text and compared word for word with the script, and the mixed track was measured for silences and loudness. Picture and voice were lined up by a black flash that the mix finds in the recording, because the recorder starts one to two seconds after the page opens, and not by the same amount each time.
     - *Kit change:* when a build includes recorded media, have the kit ask for a machine check of each part (words heard against the script, gaps, loudness, frames at known times) and say plainly that tone was not judged.
+
+### 2026-12-21 · v1.6 contract (Workflow tracker)
+
+97. **[contract] Reading the hook docs before writing the contract changed the design.** The plan was an HTTP hook pointed at the ingest endpoint. The reference says an HTTP hook posts the whole hook input, and for `Write` that includes the file's content, which the owner had ruled out. The hook became a command that runs a small reporter.
+   - *Kit change:* when a feature rests on another tool's format, the kickoff should say "read its current docs before the contract", not only "before the code". This kickoff did, and it paid off.
+
+98. **[contract] A provider's reference has a permissions block for each endpoint, and it disagreed with what I remembered.** GitHub lists no fine-grained personal access token for check runs, except on public repositories. A read-only token on a private repository would have shown Verify as empty for ever. Fifteen minutes with the docs found it; the fake would never have.
+   - *Kit change:* for a read-only integration, the contract step should list each endpoint with the token type and permission it needs, copied from the provider's docs with the date.
+
+99. **[contract] One of the owner's gates cannot be met by a solo owner.** "The pull request has an approving review" needs a second account, because GitHub does not let an author approve their own pull request. The addendum keeps the rule, shows the stage as waiting, and makes it the first open question.
+   - *Kit change:* when a gate depends on another service's rules, check that the person the kit is for can pass it.
+
+100. **[contract] "Current stage" had two honest readings.** A card can sit where the work has got to, or in the first stage whose gate has not passed. The second would have held this repository's own feature in Specify for the whole build. Writing the pure function's cases down before the contract showed the difference.
+   - *Kit change:* a kickoff that asks for a board should say what moves a card.
+
+101. **[contract] A stage with no outside service still has to survive the next stage's fake.** Stage 26 has no GitHub; stage 27 adds a fake that verifies stages. The stage 26 scenarios track a repository the fake does not know, so their states hold at every later stage. The same kind of find as #59 and #67, again made by reading each scenario against the stage table.
+   - *Kit change:* keep the kickoff's step "every scenario can pass at its own stage"; add "and still passes at every later one".
