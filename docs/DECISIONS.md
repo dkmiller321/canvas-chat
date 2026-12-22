@@ -321,3 +321,5 @@ The owner accepted Addendum F in advance and asked for the open questions to be 
 180. **The token goes in from the owner's system variable, under the name the app reads.** The owner keeps the GitHub token as the system variable `GITHUB_PAT`. The app reads `GITHUB_TOKEN`. It is passed in when the stack is started, as the management key is, and is not written to `.env` or to any other file. The cost: a start without it gives an app with no token.
 
 181. **The image that was running is kept under a second name.** `canvas-chat-app:before-v16` is the v1.5 image, kept so the owner can go back without building. It is the owner's to remove.
+
+182. **Pull request 1 was merged with a merge commit, and its branch was kept.** The owner asked for the merge and named no method. A merge commit keeps on `main` the one commit for each stage that CLAUDE.md asks for; a squash would have folded them into one. The tracker did not need it: it reads a merged feature's history from the pull request's head. The branch was left on GitHub because deleting it was not asked for; the tracker does not need it either.

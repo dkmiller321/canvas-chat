@@ -496,3 +496,6 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 137. **[verify] Comparing counts would have passed a changed row.** The agreed check after an upgrade was the number of rows in each table. A hash of each table's rows costs one more query and also shows that no row changed. Here both agree.
    - *Kit change:* the upgrade step should compare a hash of each table's rows as well as the counts, and say that a table the app writes at start will differ.
+
+138. **[verify] A reason given for a choice, without reading the code the reason was about.** The owner was told that the merge commit was needed for Define done to stay verified. The module reads a merged feature's history from the pull request's head, so a squash would have verified the stage too. The choice was sound for another reason, one commit for each stage on `main`. The reason given was wrong, and was corrected in the next message.
+   - *Kit change:* when a report gives a reason that rests on how the code behaves, the line of code is read before the reason is written.

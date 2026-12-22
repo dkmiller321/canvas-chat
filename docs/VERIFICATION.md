@@ -1515,3 +1515,37 @@ What the board says for `v1.6-workflow` after the refresh:
 Each verified stage has a link to GitHub: the instruction file, the tests' first commit and the pull request. This meets the last open metric of Addendum F: Canvas Chat's own feature is verified for Prepare, Define done and Build, from facts on GitHub and with no hook installed.
 
 Still open after this read: the checks had not finished, so Verify was not seen to pass or fail. Review waits on the owner, and GitHub does not let a pull request's author approve it (known issue 2 of the final acceptance). Specify needs the addendum on `main`, which the merge brings. The two checks have the same name because CI runs for the push and for the pull request.
+
+**After the merge**
+
+The owner then asked for the pull request to be merged.
+
+| Step | Result |
+| --- | --- |
+| Before the merge | Pull request 1 was open at `6364aab`, the commit pushed from here, with no comment and no review. Both checks named `test` had passed on it, and GitHub called it clean to merge. Auto-fix was on at the owner's request and was never needed. |
+| `gh pr merge 1 --merge --match-head-commit …` | Merged at 16:48 UTC as the merge commit `e5e134e`, with the parents `049e303` and `6364aab`. It was not squashed, so `main` keeps one commit for each stage. The branch `v1.6-workflow` was not deleted. |
+| Local `main` | Fast-forwarded to `e5e134e`. The branch has no commit that `main` lacks. |
+| The image the owner's stack runs | It was built before the last commits to the documents. Between the commit it was built from and `main`, only files under `docs/` differ, so it runs the code that is on `main`. |
+| Refresh of the owner's board | 200 in 2.9 s, `github.status` `ok`, and no token or key in the answer. The feature is marked merged and stands at stage 8, with nothing failed and nothing waiting. |
+
+What the board says for `v1.6-workflow` after the merge:
+
+| Stage | State | The sentence |
+| --- | --- | --- |
+| 1 Specify | **verified** | `docs/PRD.md` is on `main` and holds the line `## Addendum F`. |
+| 2 Prepare | **verified** | `CLAUDE.md` and `.github/workflows/ci.yml` are on `main`. |
+| 3 Define done | **verified** | The tests' first commit `444d3b5` came before the implementation's first commit `5b758d0`. |
+| 4 Build | **verified** | Pull request 1 from `v1.6-workflow` is merged. |
+| 5 Verify | **verified** | 2 of 2 checks passed on `6364aab`. |
+| 6 Review | not started | Pull request 1 was merged with no approving review. |
+| 7 Close loop | not started | No miss is logged for this feature. |
+| 8 Maintain | not started | The project names no upkeep workflow. |
+
+What this shows:
+
+- **Five stages are verified from the real GitHub, with a token, for the tracker's own feature.** Known issue 1 of the final acceptance now stands for Review, Close loop and Maintain only: none of the three has been verified against the real GitHub.
+- **The check runs were read with a fine-grained token on a public repository**, as GitHub's reference said they could be.
+- **The tracker did not pass Review.** The pull request was merged by its author with no approving review, and the board says so. The card stands at stage 8 all the same, because a merged feature does.
+- **Define done was read from the pull request's head**, which GitHub keeps after a merge of any kind. The verdict did not depend on the merge being a merge commit.
+
+Still not done on the owner's stack: no hook is installed, so no stage is reported and the live strip has not shown a real event there. No chat was sent. The two proposals above (`.dockerignore`, and the assertions that would print a secret) are unchanged.
