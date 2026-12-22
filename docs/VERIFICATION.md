@@ -1393,7 +1393,7 @@ The engine scenarios of stages 26 and 27 have no page of their own, so they were
 9. **The model in `.env` is gone from OpenRouter**, as above. It is not part of v1.6, and it stops the real-model smoke tests and, most likely, chat on the owner's stack.
 10. The known issues of v1.5 are unchanged.
 
-**To use v1.6 on the owner's stack.** The owner's database has had migrations `0000` to `0003` (read from its migration table; nothing was changed). It has not had **`0004_workflow_tracker`**, which creates four tables (`workflow_projects`, `workflow_features`, `workflow_events`, `workflow_misses`), their foreign keys and five indexes, and alters no existing table. Dump the database first (`pg_dump -Fc` into `.backups/`), count the rows of every table, then `PORT=3300 docker compose up -d --build` and compare the counts. This was not run on the owner's stack.
+**To use v1.6 on the owner's stack.** The owner's database has had migrations `0000` to `0003` (read from its migration table; nothing was changed). It has not had **`0004_workflow_tracker`**, which creates four tables (`workflow_projects`, `workflow_features`, `workflow_events`, `workflow_misses`), their foreign keys and four indexes (corrected on 2026-12-22: this said five), and alters no existing table. Dump the database first (`pg_dump -Fc` into `.backups/`), count the rows of every table, then `PORT=3300 docker compose up -d --build` and compare the counts. This was not run on the owner's stack. (Added 2026-12-22: the owner then asked for it. See "v1.6 on the owner's stack" below.)
 
 ## v1.6 smoke run with a stand-in model (2026-12-22)
 
@@ -1432,3 +1432,43 @@ The owner then asked for the model in `.env` to be changed. The three settings n
 - Not done: the plain smoke command was not run again with the new file. The run above passed with the same three values passed in the environment.
 - Not done: the owner's running app was not recreated. It was started with the old values, so its chat most likely still fails until the container is next recreated.
 - The owner also asked for the environment to be checked for a GitHub token. There is none: no process, user or system variable has a name like one or a value that starts as a GitHub token does, `GITHUB_TOKEN` and `GH_TOKEN` have length 0 in all three places, and `.env` has no name that starts with `GITHUB_` or `GH_`. Only names, lengths and the first characters' kind were read.
+
+## v1.6 on the owner's stack (2026-12-22)
+
+The owner asked for their own stack to be upgraded, with a dump first, and during the upgrade added a GitHub token as a system variable. This section replaces the last sentence of the final acceptance above, which said the upgrade had not been run there.
+
+| Step | Result |
+| --- | --- |
+| The stack before | Both containers running, the app on port 3300 from the image of 2026-12-14 (v1.5), started with the model that is gone. The database had 4 of 5 migrations applied. The app listed 4 chats. |
+| The pending migration, read first | `0004_workflow_tracker` creates four tables, three foreign keys and four indexes, and alters no existing table. The final acceptance said five indexes; the file was counted this time, and that sentence is corrected. |
+| Every table, before | 11 tables. Each was counted and its rows hashed (md5 over every row as text, in a fixed order) for the comparison below. |
+| `pg_dump -Fc` | An 85 KB dump with all 11 tables, listed with `pg_restore -l`, copied to `.backups/` (ignored by git) with the same SHA-256 in the container and on disk. |
+| The image that was running | Given a second name, `canvas-chat-app:before-v16`, so that it can be started again. |
+| `PORT=3300 docker compose up -d --build`, with the management key passed in from the system variable | Exit 0 in 42 s. The image was built and the app container recreated. The database container was left running, with the same id and start time. `/api/health` answers 200 `{"status":"ok","db":"ok"}` on port 3300. Windows has ports 2996 to 3095 reserved today, so port 3000 would have failed again. |
+| Every table, after | The ten tables that hold the owner's data have the same number of rows and the same hash as before. The migration table went from 4 to 5. The four `workflow_` tables are there and empty, with their three foreign keys and four indexes. |
+| The container | Runs as `node`; the media volume is writable; both OpenRouter keys are set (by presence and length); the three model settings read `inclusionai/ling-3.0-flash`; the mock model is off; a test route that only reads (`GET /api/test/workflow/calls`) answers 404. `/app` holds no dump. |
+| The app, by requests made inside the container | `/api/modules` lists chat, diagrams, evals, video, usage and workflow, all on. `/`, `/settings`, `/usage`, `/evals`, `/video` and `/workflow` answer 200. `/api/settings` names the new model, and the app's own check of it says it is allowed and takes tool calls. `/api/conversations` lists 4 chats. `/api/workflow/projects` answers 200 with an empty list. `/api/usage` has all three sections read from the real account, 30 days, and a balance that is bought minus used. No page and no answer contains a key. |
+| The app, in a browser | `/workflow` has its one heading, the note that no project is tracked yet and the form for the first one. The sidebar has Evals, Video, Usage, Workflow and Settings. `/` lists the 4 chats, and the model picker offers `inclusionai/ling-3.0-flash` only. No console error or warning. |
+
+**The token**
+
+| Step | Result |
+| --- | --- |
+| `GITHUB_PAT` | A system variable the owner added during the upgrade. Length 93, and a fine-grained token by its first characters. Only the length and the kind were read. The repository is public (`"private": false` from GitHub), so a token with access to public repositories and no permission is enough. |
+| `RUN_SMOKE=1 pnpm test:e2e --grep SMOKE-8`, with the token passed in as `GITHUB_TOKEN` (dev server, a throwaway Postgres) | **1 passed** (39.7 s; the test itself 1.9 s, against 0.14 s without a token). This is SMOKE-8's branch for a token, run for the first time: `github.status` is `ok`, the default branch is read, stages 1 and 2 are verified with links to github.com, stage 4 is not started, and the board's text does not contain the token. The run's log does not contain it either. |
+| `PORT=3300 docker compose up -d`, with the token and the management key passed in | The app container was recreated from the same image. Health 200. In the container `GITHUB_TOKEN` has length 93. `/workflow`, `/api/workflow/projects`, `/api/modules`, `/api/settings` and `/` contain neither the token nor a key. All 15 tables have the same rows and hashes as after the upgrade, and the app lists 4 chats. |
+
+This is the first time a stage was verified against the real GitHub with a token: Specify and Prepare, for the feature SMOKE-8 makes. Known issue 1 of the final acceptance now stands for stages 3 to 8 only, and the metric "responses to the browser that contain the token" was measured with a real token once: 0.
+
+**Not done on this stack**
+
+- **No chat was sent.** It would add a chat to the owner's data. The model was proved on the same code in the smoke run above. On this stack the settings and the app's own check of the model were read.
+- **The reset route was not called to prove it is off.** If the mock setting were on by mistake, that call would empty every table. The container's setting was read, and a test route that only reads was asked. (The v1.5 record above says the reset route answers 404: it was called then, and should not have been.)
+- **No project is registered and no hook is installed.** Those are the owner's steps. So the token was not seen at work on this stack, only in the smoke test on the same code.
+
+**Known issues**
+
+- **The port and the token are set by the command, not by a file.** `.env` has `PORT=3000` and no `GITHUB_TOKEN`. A plain `docker compose up -d` goes to a port Windows has reserved today, and it would recreate the app without the token, because the owner's variable is named `GITHUB_PAT` and Compose looks for `GITHUB_TOKEN`. Start it with both passed in, or add a system variable named `GITHUB_TOKEN`, or put the token in `.env`.
+- **`.backups/` is not in `.dockerignore`.** The dumps are sent to Docker with the rest of the folder and stay in the build stage's cache on this machine. They are not in the image that runs. Adding the folder to `.dockerignore` is proposed to the owner.
+- **A failing test of a secret would print the secret.** `expect(text).not.toContain(token)` in SMOKE-7 and SMOKE-8 prints the expected text when it fails. The run above wrote its log to a file and read it back with the token replaced. Changing the three assertions so that a failure prints no secret is a change to a spec, and is proposed to the owner.
+- **To go back:** `docker tag canvas-chat-app:before-v16 canvas-chat-app:latest`, then start the stack. The v1.5 code should run on the upgraded database, since the migration only added tables; this was not tried. To remove the spare name: `docker rmi canvas-chat-app:before-v16`.

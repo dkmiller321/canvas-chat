@@ -313,3 +313,11 @@ The owner accepted Addendum F in advance and asked for the open questions to be 
 ## 2026-12-22 — v1.6 smoke run with a stand-in model
 
 178. **A stand-in model for one smoke run, on the owner's word.** Decision 175 left SMOKE-1 to SMOKE-5 waiting for the owner to name a model. The owner then asked for them to be run with `inclusionai/ling-3.0-flash`, for that run only. The three model settings were passed in the environment of the one command. `.env` was not edited and still names the model that is gone. Decision 175 stands for every other run: the builder does not choose a model the settings do not allow.
+
+## 2026-12-22 — v1.6 on the owner's stack
+
+179. **The owner's stack is checked with reads only.** No chat is sent there, since it would be added to the owner's chats. The reset route is not called to prove it is off: if the mock setting were on by mistake, the call would empty every table. The container's setting is read and a test route that only reads is asked, which answers 404 when the test routes are off.
+
+180. **The token goes in from the owner's system variable, under the name the app reads.** The owner keeps the GitHub token as the system variable `GITHUB_PAT`. The app reads `GITHUB_TOKEN`. It is passed in when the stack is started, as the management key is, and is not written to `.env` or to any other file. The cost: a start without it gives an app with no token.
+
+181. **The image that was running is kept under a second name.** `canvas-chat-app:before-v16` is the v1.5 image, kept so the owner can go back without building. It is the owner's to remove.

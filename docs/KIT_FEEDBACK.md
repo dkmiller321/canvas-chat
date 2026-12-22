@@ -479,3 +479,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 132. **[verify] One run with another model needs no edit to the settings file.** The owner approved a stand-in for one run. Passing the three model settings in the environment of the command was enough, because neither dotenv nor Next replaces a variable that is already set. dotenv's line "injected env (8)", for a file of 13 names, showed the five passed in were kept, and the conversation stored the stand-in's name. The settings file was read before and after and is the same.
    - *Kit change:* CLAUDE.md's smoke step should give the one-run form (`ALLOWED_MODELS=… DEFAULT_MODEL=… TASK_MODEL=… pnpm test:e2e --grep @smoke`) for an owner who names a fallback, and say that `.env` is not edited for it.
+
+### 2026-12-22 · v1.6 on the owner's stack
+
+133. **[verify] Proving that a destructive test route is off by calling it bets the owner's data.** The v1.5 upgrade called the reset route on the owner's stack and read its 404. Had the mock setting been on, the proof would have emptied every table. This time the setting was read in the container and a test route that only reads was asked.
+   - *Kit change:* the steps for a real stack should name a read-only test route for this proof, and say that the reset route is never called outside a throwaway database.
+
+134. **[verify] A number about a migration, written without counting.** The final acceptance said the migration creates five indexes. It creates four. The upgrade counted the statements in the file and the indexes in the database, and they agree.
+   - *Kit change:* the reminder before an upgrade should be made by counting the statements of each pending file (`grep -c`), not written from memory of the schema.
+
+135. **[build] What git ignores, Docker is still sent.** `.backups/` is ignored by git through the local exclude file, and it is not in `.dockerignore`, so each build copies the owner's database dumps into the build stage. They do not reach the image that runs, which was checked, and they stay in the build cache.
+   - *Kit change:* the kit's `.dockerignore` should name the backup folder from the start, and the upgrade step should look for dumps in the running image.
+
+136. **[contract] A test that a secret is absent prints the secret when it fails.** `expect(text).not.toContain(token)` reports the text it expected not to find. A failure would have put the owner's token in the run's log.
+   - *Kit change:* the template for such a test should assert on a true or false value (`expect(text.includes(token)).toBe(false)`), and a run with a real secret should write its log to a file that is read back with the secret replaced.
+
+137. **[verify] Comparing counts would have passed a changed row.** The agreed check after an upgrade was the number of rows in each table. A hash of each table's rows costs one more query and also shows that no row changed. Here both agree.
+   - *Kit change:* the upgrade step should compare a hash of each table's rows as well as the counts, and say that a table the app writes at start will differ.
