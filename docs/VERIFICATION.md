@@ -1422,3 +1422,13 @@ What this run does not show:
 - **Images.** The stand-in reads text only, by OpenRouter's list. Whether the model `.env` names read images too (its name ends in `-vl`) could not be checked, since it is not listed. No smoke test sends an image.
 
 The throwaway Postgres of 2026-12-21 no longer existed, so a new one was started from the local `postgres:16-alpine` image and stopped after the run. The owner's containers were not touched.
+
+**Later the same day: the model in `.env`, and a second look for a token**
+
+The owner then asked for the model in `.env` to be changed. The three settings now name `inclusionai/ling-3.0-flash`, so the lines above that say `.env` still names the model that is gone are true of the run and no longer of the file.
+
+- Nothing else in the file changed. Its SHA-256 after the edit is the one worked out beforehand for the file with only that name replaced, and it has the same 32 lines.
+- `.env` is ignored by Git, so the change is in no commit.
+- Not done: the plain smoke command was not run again with the new file. The run above passed with the same three values passed in the environment.
+- Not done: the owner's running app was not recreated. It was started with the old values, so its chat most likely still fails until the container is next recreated.
+- The owner also asked for the environment to be checked for a GitHub token. There is none: no process, user or system variable has a name like one or a value that starts as a GitHub token does, `GITHUB_TOKEN` and `GH_TOKEN` have length 0 in all three places, and `.env` has no name that starts with `GITHUB_` or `GH_`. Only names, lengths and the first characters' kind were read.
