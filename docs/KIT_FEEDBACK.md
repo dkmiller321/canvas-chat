@@ -499,3 +499,9 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 138. **[verify] A reason given for a choice, without reading the code the reason was about.** The owner was told that the merge commit was needed for Define done to stay verified. The module reads a merged feature's history from the pull request's head, so a squash would have verified the stage too. The choice was sound for another reason, one commit for each stage on `main`. The reason given was wrong, and was corrected in the next message.
    - *Kit change:* when a report gives a reason that rests on how the code behaves, the line of code is read before the reason is written.
+
+139. **[verify] "It takes effect in the next session" was said before it was tried.** The owner was told that newly installed hooks would not fire until a new session. They fired on the next tool call: the folder already held a settings file, so the new one beside it was read at once. The first event was sent by hand for a reason that did not hold, and the hook's own events were then found in the table by reading it.
+   - *Kit change:* after a hook is installed, the build makes one tool call and reads the tracker before it says when the hook starts to work.
+
+140. **[verify] A search for where a text starts found the comment that describes it.** The reporter in the source was to be compared with the page's copy by hash. The first comparison failed: the text was cut from the first `String.raw` in the file, which is in the comment above the constant. The hashes were equal once the cut started at the constant's own line.
+   - *Kit change:* when two copies are compared by hash and differ, the lengths are compared first, and the cut is checked before the copies are doubted.

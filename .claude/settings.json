@@ -1,0 +1,21 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/workflow-report.mjs",
+              "http://127.0.0.1:3300",
+              "canvas-chat"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1549,3 +1549,28 @@ What this shows:
 - **Define done was read from the pull request's head**, which GitHub keeps after a merge of any kind. The verdict did not depend on the merge being a merge commit.
 
 Still not done on the owner's stack: no hook is installed, so no stage is reported and the live strip has not shown a real event there. No chat was sent. The two proposals above (`.dockerignore`, and the assertions that would print a secret) are unchanged.
+
+**The hooks**
+
+The owner asked for the hooks to be installed in this repository. Both files were taken from the setup panel of `/workflow` on the owner's stack, opened at `http://127.0.0.1:3300`, and not typed from memory.
+
+| Step | Result |
+| --- | --- |
+| `.claude/` before | One file, `settings.local.json`, which was not touched. No `settings.json` and no `hooks` folder. Nothing under `.claude/` is tracked by Git. |
+| The reporter | The text of `reporter-script` on the page was saved as `.claude/hooks/workflow-report.mjs`: 8,620 bytes, SHA-256 `028ac34d…7393`, the same hash as `REPORTER_SCRIPT` in `src/modules/workflow/reporter.ts`. `node --check` passed. |
+| The hook | The text of `hooks-snippet` on the page became `.claude/settings.json`, with a final newline added and nothing else: one `PostToolUse` entry on `Write\|Edit\|Bash\|PowerShell` that runs `node` on the reporter with the address `http://127.0.0.1:3300` and the key `canvas-chat`, in the background. The file is new, so there was nothing to merge. |
+| The tracker before | `workflow_events` held 0 rows. `…/live` answered `active: false` with no last event. |
+| One run by hand | The hook's command was run with the input of the call that had just written `settings.json`. It exited 0, and event 1 was stored: `Write`, `.claude/settings.json`, branch `main`, no stage. No content was in the input, and none is in the row. |
+| The hook by itself | The next tool calls of the same session were reported with no hand run: `Bash`, `PowerShell`, and the `Edit` that wrote this part, stored with the path `docs/VERIFICATION.md`. |
+| A test run | `pnpm typecheck && pnpm test` (clean; 64 files, 953 tests passed) was stored as `Bash` with stage 5. The command itself is not in the row. |
+| The tracker unreachable | The reporter run by hand against a port nothing listens on exited 0 after 183 ms. |
+| The page | `live-strip` had `data-active="true"`, `live-last` named the tool and the path of the latest call, and the open list showed the ten latest. An edit of `docs/KIT_FEEDBACK.md`, the project's lessons file, was shown as Close loop: the tracker gave it stage 7 from its path, and the reporter had sent no stage. |
+| The board | Unchanged: stages 1 to 5 verified, the card at stage 8. |
+
+What this shows:
+
+- **The live strip works on the owner's stack with real hook input**, from the Edit, Bash and PowerShell tools on Windows. The Write tool was shown by the hand run only.
+- **The hook was live in the session that installed it.** A new session was expected to be needed. `.claude/` already held a settings file when the session started, and the new `settings.json` beside it was read at once.
+- **No event was tied to a feature.** The repository is on `main`, and the one tracked feature's branch is merged and deleted. An event carries a feature only when its branch is a feature's branch, so no stage went to "reported" from these events. That path is covered by the mock suite only.
+- **The copy is a paste.** A later change to the reporter in the source does not reach `.claude/hooks/workflow-report.mjs` until it is copied from the page again.
+- **The address is this machine's.** A stack started on another port, or a plain `docker compose up -d` on port 3000, gets no events until the address in `.claude/settings.json` is changed. The reporter still exits 0.
