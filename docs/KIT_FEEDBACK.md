@@ -454,3 +454,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 125. **[verify] A reviewer's "not checked, a guess" is the builder's next probe.** The reviewer guessed that Node 18 may take `localhost` for `::1` while the app listens on `127.0.0.1`, and could not check it without Node 18. One flag on Node 22 (`--no-network-family-autoselection`) showed it in a minute: connection refused. The owner's own container listens on `127.0.0.1`, so every event from a page opened at `localhost` could have been dropped in silence.
    - *Kit change:* the workflow should say that each line under a review's "not checked" is either probed or recorded as a known risk, by name. None is left as it is.
+
+### 2026-12-21 · v1.6 final acceptance
+
+126. **[verify] A model named in a settings file can be gone by the next version.** The smoke run failed at its first test because OpenRouter no longer serves the one model `.env` allows. Nothing in the build had touched the chat. It cost a failed run and a search to find out, and one free request to the provider's public list of models would have said so first.
+   - *Kit change:* final acceptance should check, before the paid smoke run and for free, that every model the settings allow is in the provider's list, and report a missing one as a matter of the settings, apart from the build.
+
+127. **[verify] Smoke tests that only read should not wait behind one that spends.** The smoke tests run in order and stop at the first failure. The two that cost nothing and need no model (the real key's usage, a real repository's board) were hidden by a failed chat and had to be run by name.
+   - *Kit change:* the template for smoke tests should put the read-only ones first, or outside the series, so a failure of the model does not hide them.
+
+128. **[verify] The kit should say who may choose a stand-in model.** With the owner's model gone, five siblings from the same maker would have run the smoke tests for well under a cent. The list of allowed models is how the owner limits what their key pays for, so the builder did not choose one. It is the right default and it leaves five tests not run.
+   - *Kit change:* CLAUDE.md should say it in a line: the builder never bills a model the settings do not allow; the owner may name a fallback model for smoke runs in the settings.
+
+129. **[verify] A hand walk reads what a person can see, and a spec may read more.** A table row inside a closed disclosure has text for the spec (`toContainText` reads the element's text) and none for the walk (`innerText` is empty until it is opened). The walk first recorded a mismatch that was its own.
+   - *Kit change:* the walkthrough step should say: when a walk and a passing spec disagree, find out which of the two a person would agree with before calling it a fault. Here the page was right, and the walk had to open the table.
+
+130. **[verify] The browser tool of the walk cannot write a file.** E2E-112 says to save the script shown on the page and run it. The walk could read the text and could not save it, so it ran a file made from the source and showed the two are the same by their SHA-256.
+   - *Kit change:* a scenario that needs something taken from the page onto the disk should say how a hand walk may prove it is the same thing, for instance by a hash.

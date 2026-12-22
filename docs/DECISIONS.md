@@ -301,3 +301,11 @@ The owner accepted Addendum F in advance and asked for the open questions to be 
 173. **The keyboard after a thing goes away.** Closing Setup puts the focus on the Setup button. Naming a miss's pull request puts it on the miss, removing a miss on the list's heading, and removing a feature on the board's heading.
 
 174. **A pull request that is no number is refused on the page.** A number field gives the browser's script an empty value for text that is no number (`1e`), and the form took that for "no pull request" and logged the miss without one. It now asks the field itself whether its content is unreadable, and says "A pull request is named by its number, such as 12."
+
+## 2026-12-21 — v1.6 final acceptance
+
+175. **No stand-in for a model the owner's settings name.** The one model `.env` allows was gone from OpenRouter on the day of the smoke run, so SMOKE-1 failed and SMOKE-2 to SMOKE-5 did not run. The list of allowed models is the owner's control over what their key is billed for, and a builder who passes another model in for one run goes round it, however little the run costs. The two smoke tests that only read (SMOKE-7 and SMOKE-8) were run by name and pass. The rest wait for the owner to name a model.
+
+176. **Hooks were not installed in this repository.** Registering Canvas Chat as the first tracked project means adding a hook to `.claude/settings.json`, which then runs on every tool call of every later session here. That is a standing change to the owner's own tooling, so it is given as steps in the final report and left for the owner to make. The reporter and the snippet were proved from a separate Git folder (E2E-112).
+
+177. **The order of the smoke tests is left as it is.** They run in order and stop at the first failure, so a failed chat hid the two tests that only read. Moving those two first, or taking them out of the series, changes `e2e/smoke.spec.ts` and §9 of the test contract. It is proposed in the feedback log and not done here.
