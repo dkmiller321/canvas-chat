@@ -1487,3 +1487,31 @@ The owner then asked for Canvas Chat to be registered on this stack. The project
 | The database | `workflow_projects` and `workflow_features` have one row each. The other 13 tables are as they were after the upgrade, and the ten tables of the owner's data are as they were before it. |
 
 This is the token at work on the owner's stack, and the first stage verified for Canvas Chat's own feature. Of the three stages Addendum F's metric names for this feature, one is verified: Define done and Build need the branch on GitHub. Specify needs the addendum on `main`. No hook is installed, so nothing is reported yet.
+
+**After the push**
+
+The owner then asked for the branch to be pushed and a pull request opened.
+
+| Step | Result |
+| --- | --- |
+| Before the push | The lines this branch adds were searched for the shapes of a token or a key: none. The untracked `KICKOFF-v1.6-workflow.md` is the owner's own file and was left out. |
+| `git push -u origin v1.6-workflow` | The branch is on GitHub at `23eb34c`, 11 commits ahead of `main`. |
+| `gh pr create --base main` | Pull request 1, open and ready for review. |
+| Refresh of the owner's board | 200 in 3.6 s, `github.status` `ok`, and the answer contains neither the token nor a key. The card moved from stage 1 to stage 6, with 1 waiting. |
+
+What the board says for `v1.6-workflow` after the refresh:
+
+| Stage | State | The sentence |
+| --- | --- | --- |
+| 1 Specify | not started | `docs/PRD.md` is on `main` with no line that starts with `## Addendum F`. |
+| 2 Prepare | **verified** | `CLAUDE.md` and `.github/workflows/ci.yml` are on `main`. |
+| 3 Define done | **verified** | The tests' first commit `444d3b5` came before the implementation's first commit `5b758d0`. |
+| 4 Build | **verified** | `v1.6-workflow` is 11 commits ahead of `main`, and pull request 1 from it is open. |
+| 5 Verify | not started | 2 of 2 checks are still running on `23eb34c`: `test` and `test`. |
+| 6 Review | waiting | Pull request 1 is open with no approving review. |
+| 7 Close loop | not started | No miss is logged for this feature. |
+| 8 Maintain | not started | The project names no upkeep workflow. |
+
+Each verified stage has a link to GitHub: the instruction file, the tests' first commit and the pull request. This meets the last open metric of Addendum F: Canvas Chat's own feature is verified for Prepare, Define done and Build, from facts on GitHub and with no hook installed.
+
+Still open after this read: the checks had not finished, so Verify was not seen to pass or fail. Review waits on the owner, and GitHub does not let a pull request's author approve it (known issue 2 of the final acceptance). Specify needs the addendum on `main`, which the merge brings. The two checks have the same name because CI runs for the push and for the pull request.
