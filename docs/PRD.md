@@ -873,3 +873,335 @@ Every new variable is optional, so an existing `.env` keeps working. A variable 
 - [ ] Is the sidebar entry called "Usage", "Credits" or "OpenRouter"?
 - [ ] Is $2.00 the right line for the low-balance warning?
 - [ ] Which comes next after v1.5: the balance in the sidebar (T12), this app's spend apart from the rest of the account (T13), the cost of each chat reply (T14), or a warning on the Evals and Video pages before a step the balance cannot cover?
+
+## Addendum F — v1.6 Workflow tracker (Dec 21, 2026)
+
+**Status: accepted by the owner on Dec 21, 2026**, by asking for the contract and the build in one run. The scenarios are in `docs/E2E_TESTS.md` §9. The open questions at the end are open; the build uses the defaults written here until the owner answers them.
+
+Requested by the owner: a tracker "that shows where each feature of a software project stands in an eight-stage build method while the work is happening", for any repository that reports to it, with Canvas Chat as the first. One rule stands above the rest: "the tracker never takes the agent's word that a stage is done."
+
+This addendum adds one page module, Workflow. It is the third module built on the structure of Addendum D, and it uses no other module.
+
+The non-goals are unchanged. Real-time collaboration stays a non-goal: the page asks its own server for news every few seconds and opens no websocket.
+
+Scenarios E2E-97 onward and the fake GitHub go in `docs/E2E_TESTS.md` §9. They must be written before any code.
+
+### The method
+
+| # | Stage | What is done in it | Its gate: what GitHub must show |
+| --- | --- | --- | --- |
+| 1 | Specify | The feature's spec is written | The spec file is on the default branch |
+| 2 | Prepare | The repository is made ready for an agent | The instruction file and the CI workflow are on the default branch |
+| 3 | Define done | The feature's tests are written | The feature's test files were committed before its implementation files |
+| 4 | Build | The feature is built | The feature's branch has commits |
+| 5 | Verify | The checks run | Every check run of the branch's latest commit passed |
+| 6 | Review | Someone other than the builder reads the change | The pull request has an approving review |
+| 7 | Close loop | Each miss becomes a test or a rule | Every miss logged for the feature names a merged pull request |
+| 8 | Maintain | A scheduled job keeps the repository healthy | The project's upkeep job ran, and when |
+
+### Terms
+
+| Term | Meaning |
+| --- | --- |
+| Tracked project | One GitHub repository the tracker follows. It has a key, which its hooks send with every event. |
+| Feature | One piece of work in a tracked project, followed through the eight stages |
+| Convention | What ties a feature to its spec, its tests, its branch and its pull request (see "The convention") |
+| Gate | The fact that has to be true for a stage to count as passed |
+| Event | One finished tool call in a tracked repository, as its hook reported it: a tool name, a file path, a stage and a time |
+| Reporter | The small script a tracked repository's hook runs. It cuts the hook's input down to an event and posts it. |
+| Reported | An event from the project says the stage happened. Nothing else confirms it. |
+| Verified | GitHub confirms the stage with a fact that cannot be produced by editing a field |
+| Evidence | The page on GitHub that shows the fact: a file, a commit, a pull request, a check or a run |
+| Miss | Something that got through: what was missed, the stage that should have caught it, and the pull request that adds the test or the rule |
+| Token | `GITHUB_TOKEN`, a read-only GitHub token kept on the server. It is optional. |
+
+### User stories
+
+| # | As a user, I want to… | So that… |
+| --- | --- | --- |
+| U29 | see every feature of a project on one board, in the stage it has reached | I know where the work stands without reading a transcript |
+| U30 | tell at a glance what the agent claims from what GitHub confirms | a stage counts as done only when there is a fact behind it |
+| U31 | see which gates failed and which are waiting on me | I know what needs me |
+| U32 | open the evidence for a gate in one click | I can check it myself |
+| U33 | watch what the agent is doing right now | I notice when it stalls or wanders |
+| U34 | log a miss against the stage that should have caught it | every miss ends as a test or a rule |
+| U35 | see how many misses were logged, how many became rules, and which stage misses most | I know which part of the method to tighten |
+| U36 | add a repository by pasting one snippet into its settings | any project of mine can report |
+| U37 | be told what a token adds and how to make one | the page is useful before I have set anything up |
+
+### Where the facts come from
+
+| Input | What it gives | What it can prove |
+| --- | --- | --- |
+| GitHub's REST API, read only | Files, commits, branches, pull requests, check runs, reviews and workflow runs | A stage is **verified** |
+| Events from the tracked repository's Claude Code hooks | The live strip, and which stages have had work | A stage is **reported**, never more |
+| Misses, typed on the page by the owner | Stage 7, and the loop metrics | Which loops are open. Whether a miss's pull request is merged comes from GitHub. |
+
+Nothing an event says can make a stage verified, and nothing the tracked repository writes into a file can. That is the whole point of the page.
+
+### What GitHub offers
+
+From GitHub's REST API description (`github/rest-api-description`, version 1.1.4), read on Dec 21, 2026. Every call is a GET.
+
+| Endpoint | What the tracker reads from it |
+| --- | --- |
+| `GET /repos/{owner}/{repo}` | The default branch |
+| `GET /repos/{owner}/{repo}/contents/{path}?ref=` | Whether a file is on a branch, and its text when a spec needs a heading in it |
+| `GET /repos/{owner}/{repo}/commits?sha=&path=` | The first commit that touched a path |
+| `GET /repos/{owner}/{repo}/compare/{base}...{head}` | Which of two commits came first, and how many commits a branch is ahead |
+| `GET /repos/{owner}/{repo}/pulls?head=&state=all` | The pull request of a branch |
+| `GET /repos/{owner}/{repo}/pulls/{number}` | Whether a miss's pull request is merged |
+| `GET /repos/{owner}/{repo}/commits/{ref}/check-runs` | The check runs of a commit |
+| `GET /repos/{owner}/{repo}/pulls/{number}/reviews` | The reviews of a pull request |
+| `GET /repos/{owner}/{repo}/actions/workflows/{file}/runs?event=schedule` | When the upkeep job last ran |
+| `GET /repos/{owner}/{repo}/actions/runs?head_sha=` | The workflow runs of a commit, read only when GitHub refuses its check runs |
+
+- **A token is needed for verification.** Without one GitHub allows 60 calls an hour, which one board uses up in a few reads. So without a token the tracker does not call GitHub at all, and no stage is verified.
+- **A read-only token is enough.** A fine-grained personal access token with read access to the repository's Contents, Pull requests and Actions covers every call. For a public repository, a token with no repository permission at all is enough. It is created at `github.com/settings/personal-access-tokens`.
+- **Check runs of a private repository.** GitHub's docs, read on Dec 21, 2026, list no fine-grained personal access token for the check-runs call; it answers such a token only for a public repository. When GitHub refuses that one call, the tracker reads the commit's workflow runs instead, which the Actions permission covers. They are the runs of the same CI workflow that stage 2 asks for.
+- The module never writes to GitHub.
+
+### What Claude Code's hooks offer
+
+From the hooks reference at `code.claude.com/docs/en/hooks.md`, found through `code.claude.com/docs/llms.txt`, read on Dec 21, 2026.
+
+- Hooks are set in a repository's `.claude/settings.json`, under `hooks`, by event name. `PostToolUse` fires after a tool call succeeds, and its `matcher` picks the tools by name.
+- A hook handler is a command (`"type": "command"`), an HTTP request (`"type": "http"`) or one of three others. Both of these receive the hook's whole input.
+- That input holds `tool_name`, `tool_input`, `tool_response`, `cwd` and the session's ids. For `Write` and `Edit`, `tool_input` holds the file's absolute path **and its new content**; for `Bash` and `PowerShell` it holds the command.
+- A command hook with `args` runs the program directly, with no shell, and `${CLAUDE_PROJECT_DIR}` is replaced by the project's folder. With `"async": true` it runs in the background and cannot slow the agent or change what it does.
+
+**So the tracker's hook is a command, not an HTTP request.** An HTTP hook would post file contents to the tracker. The reporter runs inside the tracked repository, keeps four things, and posts only those.
+
+### The convention
+
+**One key.** A feature has a key, such as `csv-export`. By default the key names everything else:
+
+| Part | Default for a feature with key `K` | What ties it to the feature |
+| --- | --- | --- |
+| Spec | `specs/K.md` | Its path |
+| Tests | `tests/K` | Their path: a file, or a folder with everything under it |
+| Implementation | `src/K` | Its path, likewise |
+| Branch | `K` | Its name |
+| Pull request | The one opened from that branch | GitHub ties a pull request to its branch |
+
+Each part can be set for a feature, so a repository with its own layout still fits. A spec may also name a **marker**, a line of text the spec file must hold, for a repository that keeps many specs in one file. A feature may name up to five test paths and five implementation paths.
+
+A project names three more files, used by every feature: its **instruction file** (`CLAUDE.md` by default), its **CI workflow** (`.github/workflows/ci.yml` by default) and, when it has them, its **upkeep workflow** and its **lessons log**.
+
+**Canvas Chat under the convention.** This repository keeps its specs as addenda of one PRD, numbers its tests by build stage, and builds a version on one branch.
+
+| Part | Canvas Chat, for this addendum |
+| --- | --- |
+| Key | `v1.6-workflow` |
+| Spec | `docs/PRD.md`, with the marker `## Addendum F` |
+| Tests | `e2e/stage26.spec.ts` to `e2e/stage29.spec.ts` and `e2e/workflow-helpers.ts`: the scenarios of `docs/E2E_TESTS.md` §9 as specs |
+| Implementation | `src/modules/workflow`, `src/app/(app)/workflow` and `src/app/api/workflow` |
+| Branch | `v1.6-workflow` |
+| Instruction file, CI workflow | `CLAUDE.md`, `.github/workflows/ci.yml` |
+| Lessons log | `docs/KIT_FEEDBACK.md` |
+| Upkeep workflow | None yet |
+
+Commits here are named `stage N: …`. The Build stage shows the subject of the branch's latest commit, so the card reads "stage 27: …" while the build is at that step, with no setting for it.
+
+### How a stage gets its state
+
+A stage of a feature is in one of five states.
+
+| State | Meaning | Who says so |
+| --- | --- | --- |
+| Not started | Nothing is known | — |
+| Reported | An event says work on the stage happened | The tracked repository |
+| Waiting on you | The next move is the owner's | GitHub, or the owner's own list of misses |
+| Failed | The gate was tried and did not pass | GitHub |
+| Verified | The gate passed | GitHub |
+
+GitHub decides whenever it has something to say. An event only fills in where GitHub is silent, so a reported stage never hides a failed or waiting one, and never shows as verified.
+
+| Stage | Verified when | Failed when | Waiting on you when | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 Specify | The spec file is on the default branch, and holds the marker if one is set | — | — | The file |
+| 2 Prepare | The instruction file and the CI workflow are both on the default branch | — | — | The instruction file |
+| 3 Define done | The first commit of the test paths is an ancestor of the first commit of the implementation paths, or there are tests and no implementation yet | Implementation was committed first, in the same commit as the tests, or with no tests at all | — | The tests' first commit |
+| 4 Build | The branch is at least one commit ahead of the default branch, or a pull request was opened from it | — | — | The pull request, or the branch's commits |
+| 5 Verify | The latest commit has check runs and every one succeeded, was skipped or was neutral | A check run failed, was cancelled or timed out | — | The commit's checks |
+| 6 Review | A reviewer's latest review approves, and no reviewer's latest review asks for changes | A reviewer's latest review asks for changes | The pull request is open with no approving review | The pull request |
+| 7 Close loop | The feature has misses and every one names a merged pull request | A miss's pull request was closed without merging, or is not on GitHub | A miss has no pull request, or its pull request is open | The lessons log, when the project names one |
+| 8 Maintain | The upkeep job's last scheduled run succeeded within `UPKEEP_MAX_AGE_DAYS` | The last run did not succeed, or is older than that | — | The run |
+
+- **Order, not dates.** Stage 3 asks GitHub which of the two commits is the ancestor of the other. A commit's date is written by whoever makes the commit, so it decides nothing.
+- **Checks still running** leave Verify as it was, with the count in its detail.
+- **Stages 2 and 8 are facts about the project**, so every feature of a project shows the same state for them.
+- **Without GitHub's facts**, because there is no token or the read failed, a stage is reported when an event says so, and otherwise not started. Stage 7 is waiting when a miss has no pull request, since that comes from the owner's own list, and reported when every miss names one.
+- Every state comes with one sentence that says why, such as "2 of 3 checks passed on `a1b2c3d`; `lint` failed."
+
+**What an event reports.** An event belongs to the feature whose branch the tracked repository was on. Its stage is the one the reporter sent, or else the one its file belongs to:
+
+| The file is… | Stage |
+| --- | --- |
+| The feature's spec | 1 Specify |
+| The project's instruction file or CI workflow | 2 Prepare |
+| At or under one of the feature's test paths | 3 Define done |
+| At or under one of the feature's implementation paths | 4 Build |
+| The project's lessons log | 7 Close loop |
+| Anything else | None: the event shows on the strip and reports no stage |
+
+The reporter sends a stage itself in one case: a shell command that runs a test suite is stage 5, Verify. It recognises the command inside the tracked repository and sends the stage, never the command. So "the agent ran the tests" shows as reported, and only GitHub's check runs make Verify verified.
+
+The feature and the stage of an event are worked out when the board is read, from the settings as they are then. A feature added after its first events still shows them.
+
+**The column a card is in.** A card's column says how far the work has got. It does not say the earlier gates passed; each gate is on the card.
+
+- A feature whose pull request is merged is in Maintain, or in Close loop while one of its misses is open.
+- Otherwise it is in the furthest of stages 1 to 6 that has a sign of its own: an event of the feature for that stage, or any state but "not started" that comes from the feature and not from the project. Stage 2's project-wide state is not such a sign.
+- A miss never moves a card that is not merged. It shows on the card as a gate that is waiting.
+- A feature with no sign at all is in Specify.
+
+### The page
+
+The user opens **Workflow** from the sidebar. With several projects, a picker chooses one.
+
+1. **The live strip**, at the top. The latest event: the tool, the file, the stage, the feature and how long ago. It says "Active" while the latest event is under two minutes old, and otherwise since when it has been quiet. The ten latest events can be opened below it.
+2. **GitHub's state.** When the facts were read, with a Refresh button. Without a token, a note says what a token adds, how to create a read-only one and which variable to set. A failed read says why in plain words.
+3. **The board.** Eight columns, one for each stage, with a card for each feature. A card shows the feature's title and key, its eight gates as marks, and how many gates failed or are waiting on the owner. Opening a card shows each stage with its state, its sentence and a link to its evidence, and the feature's misses.
+4. **Loop metrics**, below the board. Misses logged, loops closed, rules and tests added, and a bar for each stage with the misses it should have caught, with the same numbers in a table.
+5. **Setup.** The project's settings, the form that adds a feature, and the two things to paste into a tracked repository: the hooks snippet for `.claude/settings.json`, and the reporter script. It names the date the hook format was read from Claude Code's docs.
+
+With no project, the page shows the form that adds one.
+
+### Requirements
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| W1 | A Workflow page at `/workflow`, opened from the sidebar. It is a page module with id `workflow`, and can be switched off with `DISABLED_MODULES=workflow`. | P0 |
+| W2 | Tracked projects can be added, listed and removed. A project has a name, a GitHub repository (`owner/name`), a key, and the four project files of the convention. | P0 |
+| W3 | Features can be added to a project, changed and removed. A feature's spec, tests, implementation and branch default from its key, and each can be set. | P0 |
+| W4 | An ingest endpoint takes events from a tracked repository's hooks. An event holds the project's key, a tool name, and optionally a branch, a file path, a stage and a time. A body with any other field, or over 4 KB, is refused, so file contents and prompt text cannot be stored even by mistake. | P0 |
+| W5 | Events are append-only. No route changes or removes one. | P0 |
+| W6 | The feature and the stage of an event, the state of each stage, the column of a card and the loop metrics are pure functions of the events, GitHub's facts, the misses and the settings, unit-tested on their own. | P0 |
+| W7 | With a token, each stage of each feature is verified, failed or waiting by the rules of "How a stage gets its state", and no stage is ever verified from an event. | P0 |
+| W8 | Each stage carries one sentence that says why it is in its state and, where GitHub has a page for it, a link to the evidence. | P0 |
+| W9 | Without a token, GitHub is never called. The page says what a token adds and how to create a read-only one, and still shows the reported states. | P0 |
+| W10 | The token stays on the server. No response to the browser contains it, in whole or in part. The module sends GET requests to GitHub and nothing else. | P0 |
+| W11 | A failed read of GitHub (a rejected token, a repository the token cannot read, a rate limit, no answer) is shown in plain words, and the board still shows the reported states. | P0 |
+| W12 | GitHub's facts for a project are read when its board is opened and when Refresh is clicked. The server keeps them for 60 seconds, a failed read included, so a reload calls nothing. Refresh always reads. Changing a project, its features or its misses empties what is kept for it, so the change shows on the next read. The page shows when the facts were read. | P0 |
+| W13 | The board shows eight columns in order, with every feature of the project as a card in the column of "The column a card is in". A card shows its eight gates and how many failed or are waiting on the owner. | P0 |
+| W14 | An opened card shows each stage's state, sentence and evidence link, and the feature's pull request. | P0 |
+| W15 | The live strip shows the latest event and whether the agent is active. While the page is visible it asks the server every 3 seconds, and the board's reported states follow without a reload. It stops asking while the page is hidden. Asking never calls GitHub. | P0 |
+| W16 | The owner can log a miss on a feature: what was missed, the stage that should have caught it, whether the fix is a test or a rule, and the pull request, which can be added later. A miss can be removed. | P0 |
+| W17 | Loop metrics for the project: misses logged, loops closed, rules added, tests added, and the misses of each stage with the stage that misses most. The chart is plain SVG and its numbers are also in a table. | P0 |
+| W18 | A setup panel shows the hooks snippet for a tracked repository's `.claude/settings.json` and the reporter script, both ready to copy, filled in with the project's key and the address the page was opened at. | P0 |
+| W19 | The reporter sends the tool name, the file's path inside the repository, the branch and the time. It sends stage 5 for a shell command that runs tests. It sends no file contents, no command and no prompt, never fails the tool call, and gives up after 2 seconds. | P0 |
+| W20 | A project and a feature can be added from the page, with the convention's defaults filled in from the key. | P1 |
+| W21 | A project's settings can be changed after it is added. | P1 |
+| W22 | The Verify sentence names the checks that failed or are still running. | P1 |
+| W23 | Events for session start and stop, so the strip can say "the agent finished" and not only "quiet" | P2 |
+| W24 | Commit statuses as well as check runs | P2 |
+| W25 | A feature found from a branch or a spec file on GitHub, without adding it by hand | P2 |
+| W26 | The history of a gate: when it first passed, and each time it failed | P2 |
+
+### Stages
+
+| Stage | Scope | Done when |
+| --- | --- | --- |
+| 26. Tracker engine | W2 to W6 and W16 on the server, and W17's numbers: the module, its four tables, the pure functions for events, reported states, the column and the metrics, and the API for projects, features, events and misses. No GitHub and no page. | Through the API: a project and a feature are added; events posted to the ingest endpoint show as reported stages and move the feature's column; an event with a field it may not have is refused; a miss is logged and counted. No row is added to `conversations`, `messages`, `artifacts` or `artifact_versions`. With `DISABLED_MODULES=workflow`, `/workflow` and its API answer 404. |
+| 27. GitHub facts | W7 to W12 on the server: the GitHub client and its fake, the token, the 60-second keep, Refresh, the read the strip will use, which never calls GitHub, and the pure functions that turn facts into states. One read-only call to the real API before the stage is recorded. | Through the API with the fake GitHub: each of the five states shows on the stage that should have it, with its sentence and its evidence link. Without a token nothing is called and the states are the reported ones. A failed read carries its reason while the reported states stand. A second read within 60 seconds makes no call, and a refresh does. No response contains the token. |
+| 28. Workflow page | W1, W13 to W15, and the page for W9, W11 and W12 | From the sidebar, the board shows each feature's card in its column with its gates. An opened card links to the evidence. An event posted while the page is open shows on the strip and on the card without a reload, and no call goes to GitHub. Without a token the page shows the setup note. |
+| 29. Misses, metrics and setup | W16 to W21 on the page, and the `@smoke` scenario | A miss logged on the page moves Close loop to waiting and shows in the metrics. A project and a feature are added from the page. The reporter script copied from the setup panel, given a hook input that holds file content, posts an event that holds none. With a real token, the board of a real repository reads without an error. |
+
+### Data model
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `workflow_projects` | id, key (unique), name, repo, instruction_file, ci_workflow, upkeep_workflow, lessons_file, created_at | One row for each tracked repository |
+| `workflow_features` | id, project_id, key, title, spec_path, spec_marker, test_paths (JSON), code_paths (JSON), branch, created_at | Unique on (project_id, key). Removed with its project. |
+| `workflow_events` | id, project_id, tool, path, branch, stage, at, received_at | Append-only. `stage` is what the reporter sent, or null. `at` is the hook's clock and `received_at` the server's. No column can hold file contents or prompt text. Removed only with its project. |
+| `workflow_misses` | id, feature_id, what, stage, fix (`test` \| `rule`), pr_number, created_at | Removed with its feature |
+
+The tables are defined in `src/modules/workflow/schema.ts`. GitHub's facts are not stored: the 60-second keep is in the server's memory and is empty after a restart. `POST /api/test/reset` deletes the rows of these four tables and nothing else, empties the keep, and returns the fake GitHub to its default script.
+
+### Configuration
+
+Every new variable is optional, so an existing `.env` keeps working.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GITHUB_TOKEN` | empty | A GitHub token, read-only is enough. With it the tracker verifies stages. Without it the page shows reported states only. |
+| `UPKEEP_MAX_AGE_DAYS` | 8 | How old a project's last upkeep run may be before Maintain fails: a weekly job with a day to spare |
+| `DISABLED_MODULES` | empty | May now also name `workflow` |
+
+Compose passes `GITHUB_TOKEN` into the container from `.env` or from the environment it is started in.
+
+### Non-functional requirements
+
+| Area | Requirement |
+| --- | --- |
+| Testability | With `MOCK_LLM=1` GitHub is a scripted fake and nothing is fetched. Its default script has a token and one repository, `mock/tracked`, whose features show every state. A test-only route picks another script: no token, a rejected token, a rate limit, no answer, the same repository a step further on, checks still running, and a stale upkeep job. Another reports the calls the fake has received. |
+| Smoke cost | One `@smoke` scenario reads a real public repository. It only reads, so it costs nothing and runs with `RUN_SMOKE=1` alone. |
+| Latency | An event shows on the strip within 5 seconds of arriving. A board opens within 3 seconds of GitHub answering. Calls for different features run side by side, each with a 10-second limit. |
+| Load on GitHub | For one read of a project: at most 4 calls for the project, at most 8 for a feature with one test path and one implementation path, 2 for each further path, and 1 for each miss's pull request. None on a reload within 60 seconds, none from the strip, and one read in flight for each project. |
+| Security | The token stays on the server and never appears in a response, an error message or a log line. The module sends GET requests only. The ingest endpoint takes a small, closed set of fields and stores nothing else. |
+| Privacy | To GitHub go the token, in a request header, and the names the owner typed: the repository, its paths and its branches. An event holds a tool name, a path inside the repository, a branch name, a stage and a time. No file contents, no command and no prompt text leave the tracked repository. |
+| Trust | The ingest endpoint has no password: the app has no login and listens on localhost. A forged event can make a stage reported, and that is all an event can ever do. |
+| Deployment | One migration with four tables, and one line in Compose that passes the token into the container. No volume, no new service. |
+| Accessibility | A state is told by a mark and a word, never by colour alone. The board works by keyboard. Failures and the setup note are announced; the strip, which changes every few seconds, is not. The chart's numbers are also in a table. |
+| Dependencies | No new runtime dependency. The board is Tailwind and shadcn/ui, and the chart is plain SVG. |
+
+### Out of scope
+
+- Starting, stopping or steering an agent from the app.
+- Anything that writes to GitHub: opening or merging a pull request, reviewing, commenting, starting a workflow.
+- GitLab and every host but github.com.
+- Notifications outside the page.
+- Chat tools: the module adds nothing to chat.
+- Login, and a password on the ingest endpoint.
+- Websockets and server-sent events.
+- Glob patterns for a feature's paths: a path is a file or a folder.
+- Commit statuses (W24), found features (W25), gate history (W26), and session events (W23).
+- Trimming the event log. It grows until its project is removed.
+- A spec that is only on the feature's branch. It does not count until it is on the default branch.
+
+### Success metrics
+
+| Metric | Target | Measured by |
+| --- | --- | --- |
+| Stages shown as verified without a fact from GitHub | 0 | The builder, by unit test |
+| Responses to the browser that contain the token | 0 | The builder |
+| Events stored with file contents, a command or prompt text | 0 | The builder: the ingest endpoint refuses them, and the reporter is run on a hook input that holds content |
+| Calls to GitHub for one read of a project with two features | 20 or fewer, and none on a reload within 60 seconds or from the strip | The builder |
+| Time from a hook firing to the event on the strip | Under 5 seconds | The builder, with the reporter and the page |
+| Canvas Chat's own feature `v1.6-workflow`, once its branch is on GitHub and a token is set | Prepare, Define done and Build show as verified, each with a link that opens the fact | The owner, after hand-over |
+| Files outside `src/modules/workflow/` that the module needs | Its route files, the module list, the env file, `.env.example`, one migration, one line in Compose, the Playwright settings, and the tests and docs that name every module. Anything else is a gap in the module structure, to be recorded. | The builder |
+| Existing behaviour changed | None: every existing scenario passes with no spec edited | The builder |
+
+### Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| On GitHub the author of a pull request cannot approve it. When the agent opens pull requests under the owner's account, the owner cannot give the approving review that stage 6 asks for. | High | The rule stays as asked. Review shows "waiting on you" and says why. The approval then has to come from a second account or a review app. This is the first open question. |
+| A squash merge folds a branch into one commit, and the order of tests and implementation is lost on the default branch | Medium | Stage 3 reads the history from the pull request's head commit, which GitHub keeps after a merge and after the branch is deleted |
+| A feature's tests and its implementation are on separate lines of history, so neither is the other's ancestor | Low | Stage 3 fails, and its sentence says that the order cannot be shown |
+| The reported and the verified state of a stage disagree for a long time, and the page looks wrong | Medium | Expected, and useful: it is the gap the page exists to show. The sentence under each state says what GitHub saw. |
+| The hook format changes | Medium | The snippet was checked against the docs on Dec 21, 2026, and the page says so. The reporter reads three fields of the input and ignores the rest. A broken hook stops events and breaks nothing else. |
+| GitHub's API changes | Low | The client reads documented fields only. Unit tests cover the documented shapes, and the `@smoke` scenario a real answer. An unknown field is ignored. |
+| A fine-grained token cannot read the check runs of a private repository | High for a private repository | The tracker falls back to the commit's workflow runs, which the same token can read. A repository whose checks come from another service shows Verify as not started, with a sentence that says no checks were found. |
+| The rate limit is reached | Low | The 60-second keep, one read in flight for each project, and no call from the strip. A limit is shown in plain words and tried again on the next refresh. |
+| A tracked repository has no Node, so the reporter cannot run | Low | The owner's projects all have it. The reporter is one file with no dependency; another language is a rewrite of thirty lines. |
+| Someone else on the machine posts events | Low | Events only report. The app listens on localhost. |
+| The token can do more than read | Medium | The README says to create it read-only. The module sends GET requests only, and a unit test fails if it sends anything else. |
+| The event log grows without limit | Medium | One row is about 200 bytes, and a day of heavy use is a few thousand rows. The board reads the log grouped by branch, path and stage. Trimming is out of scope until it is needed. |
+| Mock mode reaches the real GitHub | Low | Mock mode never fetches. A unit test fails if the client calls `fetch` with `MOCK_LLM=1`. |
+| A path changed by a shell command is not reported, because the hook sees the command and not the files | Medium | Accepted: the file tools cover what an agent writes by hand. GitHub's facts do not depend on events. |
+
+### Open questions
+
+Each has the default the build uses.
+
+- [ ] Who gives the approving review when the owner is also the author of every pull request? **Default: any approving review counts, whoever gives it, and until there is one the stage waits on the owner.**
+- [ ] Does a card move when an event reports work, or only when a gate is verified? **Default: it moves on any sign of the feature's own, and the gates on the card say what is verified.**
+- [ ] Should a spec that is only on the feature's branch count as verified? **Default: no, as asked. It counts when it is on the default branch.**
+- [ ] Tests and implementation in one commit: failed, or good enough? **Default: failed. "Before" means an earlier commit.**
+- [ ] How old may the last upkeep run be? **Default: 8 days.**
+- [ ] Should a miss say whether its fix is a test or a rule? **Default: yes, so "rules added" can be counted apart from tests.**
+- [ ] Should the reporter report a test run as Verify? The command is read inside the tracked repository and never sent. **Default: yes.**
+- [ ] Is the sidebar entry called "Workflow", "Tracker" or "Method"? **Default: Workflow.**
+- [ ] Which comes next after v1.6: session events on the strip (W23), commit statuses (W24), features found from GitHub (W25), or the history of a gate (W26)?

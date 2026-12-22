@@ -104,6 +104,7 @@ describe("the module list (MOD1, MOD2)", () => {
       ["evals", "/evals", true],
       ["video", "/video", true],
       ["usage", "/usage", true],
+      ["workflow", "/workflow", true],
     ]);
   });
 

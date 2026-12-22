@@ -104,6 +104,8 @@ describe("parseEnv", () => {
     ["VIDEO_DAILY_CAP_USD", "lots"],
     ["LOW_BALANCE_USD", "-1"],
     ["LOW_BALANCE_USD", "some"],
+    ["UPKEEP_MAX_AGE_DAYS", "-1"],
+    ["UPKEEP_MAX_AGE_DAYS", "weekly"],
   ])("refuses %s=%s", (name, value) => {
     expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", [name]: value })).toThrow(/Invalid environment/);
   });
@@ -130,6 +132,38 @@ describe("parseEnv", () => {
     for (const value of ["-1", "some"]) {
       expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", LOW_BALANCE_USD: value })).toThrow(/LOW_BALANCE_USD/);
     }
+  });
+
+  it("gives the workflow settings their defaults, also when a variable is set to nothing", () => {
+    const defaults = { githubToken: "", upkeepMaxAgeDays: 8 };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1" })).toMatchObject(defaults);
+    const empty = { GITHUB_TOKEN: "", UPKEEP_MAX_AGE_DAYS: "" };
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", ...empty })).toMatchObject(defaults);
+  });
+
+  it("reads the workflow settings, and takes 0 days as an upkeep run that must be from today", () => {
+    const e = parseEnv({
+      DATABASE_URL: DB,
+      MOCK_LLM: "1",
+      GITHUB_TOKEN: " github_pat_example ",
+      UPKEEP_MAX_AGE_DAYS: "1.5",
+    });
+    expect(e).toMatchObject({ githubToken: "github_pat_example", upkeepMaxAgeDays: 1.5 });
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", UPKEEP_MAX_AGE_DAYS: "0" }).upkeepMaxAgeDays).toBe(0);
+  });
+
+  it("names UPKEEP_MAX_AGE_DAYS when it cannot be read", () => {
+    for (const value of ["-1", "weekly"]) {
+      expect(() => parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", UPKEEP_MAX_AGE_DAYS: value })).toThrow(
+        /UPKEEP_MAX_AGE_DAYS/,
+      );
+    }
+  });
+
+  it("lets workflow be switched off", () => {
+    expect(parseEnv({ DATABASE_URL: DB, MOCK_LLM: "1", DISABLED_MODULES: "workflow" }).disabledModules).toEqual([
+      "workflow",
+    ]);
   });
 
   it("lets usage be switched off", () => {

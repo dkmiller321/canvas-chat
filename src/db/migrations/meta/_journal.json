@@ -29,6 +29,13 @@
       "when": 1797288176016,
       "tag": "0003_video_clips",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797893959158,
+      "tag": "0004_workflow_tracker",
+      "breakpoints": true
     }
   ]
 }

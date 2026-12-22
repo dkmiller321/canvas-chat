@@ -1041,3 +1041,477 @@ The owner asked for their stack to be built again so that it has the fix above. 
 | The container and the pages | Runs as `node`; both keys set (by presence and length); the mock model is off and the test reset route answers 404. `/`, `/usage`, `/evals` and `/video` answer 200. |
 
 **One measurement that did not count.** A first probe of the old build on this stack read 720 of 720, because it measured before the page's numbers had arrived. The fault was measured (959 of 720) on the mock copy of the same build, not on this stack. The probe now waits for the key section before it measures.
+
+## Stage 26 — Tracker engine (2026-12-21)
+
+**Built.** The Workflow module (`src/modules/workflow/`), without GitHub and without its page: the sixth entry in the module list, switchable with `DISABLED_MODULES=workflow`, using no other module. Four tables in its own `schema.ts` and one migration, `0004_workflow_tracker`: projects, features, an append-only event log and misses. Pure functions, each with unit tests: the path and key rules (`convention.ts`), the ingest body and the stage and feature of an event (`events.ts`), the state and sentence of each stage from events and misses (`states.ts`), a card's column (`column.ts`), the loop metrics (`metrics.ts`) and the board (`board.ts`). Nine route files under `/api/workflow/` wire them up: projects, features, the ingest endpoint, the event list, the board and misses.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm test:e2e --grep "@stage2[6-9]"`, before any feature code | 15 failed, as they should: every Workflow address answered 404 |
+| `pnpm format:check` | clean, after `pnpm format` re-laid 26 files. Three of them are committed specs (`e2e/stage26.spec.ts`, `e2e/stage28.spec.ts`, `e2e/workflow-helpers.ts`): layout only, checked by comparing each file with its committed version after removing white space, commas and brackets |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 740 passed in 55 files for this stage's files (176 new). The working tree also held stage 27 files written while the review ran; with them 875 passed in 61 files |
+| `pnpm test:e2e --grep @stage26` (fresh dev server, throwaway Postgres) | 3 passed, first run; 3 passed again after the review's fixes (32.3 s) |
+| `pnpm test:e2e --grep-invert "@stage2[789]\|@smoke\|@modules-off"` (stages 0 to 26, throwaway Postgres) | 97 passed (6.0 min), before the review's fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100, `DISABLED_MODULES=evals,video,usage,workflow`) | 3 passed; 3 passed again after the review's fixes (31.2 s) |
+
+The run of stages 0 to 26 was made before the review's fixes. Those fixes are in the Workflow module only, and the stage 26 scenarios and the switched-off run were repeated after them. The whole suite runs again at stage 27. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres; the API was called with `fetch` from the open page, since this stage has no page):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-97 projects and features | pass | `/api/modules` lists `workflow`: no page, switchable, enabled, no tools and no artifact kinds; the sidebar has no `workflow-link`. The list is empty. Adding `mock/elsewhere` answers 201 with key `elsewhere`, `CLAUDE.md`, `.github/workflows/ci.yml` and two nulls. No name, `not a repo`, a URL and the key `Has Spaces` answer 400, each with one sentence; the same body again answers 409 with `code` `exists`, and the list still has one. `csv-export` gets every default from its key; `v1.6-workflow` comes back as sent. `Bad Key`, six test paths, `/etc/passwd`, `../secrets.md` and `C:\specs\x.md` answer 400; `csv-export` again 409. The board has both features in order, eight stages named in order, all `not_started`, nothing reported, no evidence, column 1, `live` empty and `github` `setup`. The `PATCH` shows on the board. Deleting the feature and then the project answers 204; the board then answers 404, as do a board, a feature and a miss with an unknown id. |
+| E2E-98 events and reported stages | pass | The event on `main` leaves the feature untouched and is listed with `feature` null and stage 2. Then, event by event on `csv-export`: column 1 with stage 1 reported, column 2, column 3, column 4, column 5 after `Bash` with stage 5; `README.md` changes nothing; `docs/LESSONS.md` reports stage 7 and the column stays 5. The sentence of stage 1 reads "1 event reported work on this stage, the latest just now, and GitHub has not confirmed it." `live.active` is true, `live.last` is the lessons edit with `stageName` `Close loop`, and `recent` holds eight. The list has the eight newest first, the `README.md` event with stage null and feature `csv-export`; `?limit=3` returns three. The sent time `2026-01-02T03:04:05.000Z` is kept. The feature `later`, added after its event, shows stage 4 reported and column 4. Every refused body answers 400 (the extra fields with "An event holds project, tool, branch, path, stage and at, and no other field."), `nope` 404, the 5,000-byte body 413, and the count of events did not change. `DELETE` and `PUT` on the ingest address and `DELETE` on the list answer 405. |
+| E2E-99 misses and metrics | pass | After "Write a document about coffee" in a chat: the empty metrics are `misses` 0 with three nulls, eight zero rows and no most-missed stage. The first miss comes back trimmed; stage 7 of `one` is `waiting` ("1 of 1 miss has no pull request yet."), `attention.waiting` is 1 and the column is still 1. With `pr` 12 the stage is `reported` and the miss is `unknown` with the link `https://github.com/mock/elsewhere/pull/12`. Three misses give 2 for stage 5 and 1 for stage 3, most missed 5; a fourth makes it a tie, and the earlier stage 3 wins. The seven bad bodies answer 400 and the unknown feature 404. After the delete the count is 3. One conversation was listed before the reset; after it the projects and the conversations are both empty. |
+| E2E-100 Workflow switched off | pass | A second dev server with `DISABLED_MODULES=evals,video,usage,workflow` (Next allows one dev server for a folder, so the first was stopped): `workflow` is listed and not enabled, the sidebar shows only `settings-link`, and `GET /workflow`, `GET` and `POST /api/workflow/projects`, `POST /api/workflow/events`, `GET /api/test/workflow/calls` and `POST /api/test/workflow/github` all answer 404. `POST /api/test/reset` answers 200. |
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (39 files), Addendum F and §9, and asked for correctness only. It ran `pnpm typecheck` and the unit tests, read Next's own source for the methods a route file does not export, and reported no serious defect and four low ones. All four were fixed or recorded:
+
+| Finding | What was done |
+| --- | --- |
+| An event whose `project` holds a null character, or whose `at` is the year 0 or past the year 9999, passed the body check and would have failed in Postgres with a 500 | Fixed: both are refused with 400, with unit tests (DECISIONS #133) |
+| `OPTIONS` on the two event addresses was answered by Next with 204 and a list of methods, also while the module is off | Fixed on those two addresses, where §9.2 asks for 405: `OPTIONS` is now one of the module's own handlers. Checked on a switched-off server: `OPTIONS`, `HEAD`, `GET` and `PUT` on both answer 404. For the other addresses it is recorded as a limit that every module shares (DECISIONS #132) |
+| The repository name could be `.` or `..`, which in a link or a GitHub address points somewhere else | Fixed: refused with 400, with unit tests |
+| With two features on one branch, an event went to one of them by a rule the contract does not state | Changed and recorded: an event on a shared branch now counts for every feature on it, each by its own paths (DECISIONS #131) |
+
+It also noted that a `PATCH` to an unknown id with a bad body answered 400 where a `POST` answers 404. The three `PATCH` handlers now look the row up first.
+
+**Defects found and fixed.** Besides the review's: two unit tests about the module list got new expectations (six modules; `workflow` declares no link), as at stage 24.
+
+**Surprises.**
+- Next 16 refuses a second `next dev` in the same folder and names the first one's address. The walkthrough of the switched-off scenario therefore needs the first server stopped.
+- `pnpm format:check` is not in CLAUDE.md's list of commands for a stage. It was run late and found 26 files to lay out again, three of them specs committed two commits earlier.
+- The review ran on a tree that kept moving. Staging the stage's files gave it a fixed diff (`git diff --cached`) while new stage 27 files were written beside it.
+
+## Stage 27 — GitHub facts (2026-12-21)
+
+**Built.** What GitHub says, and the states it decides. A client that sends GET requests only (`github/rest.ts`), behind one interface (`github/client.ts`) that the scripted fake also implements (`github/mock.ts`, scripts S57 to S64, repository `mock/tracked`). One read of a project (`facts.ts`): the default branch, the instruction file, the CI workflow, the upkeep job's scheduled runs and, for each feature, its spec, its pull request, its branch, the first commits of its tests and its implementation, their order, the check runs of its latest commit and its reviews. Pure functions turn those facts into a verdict for each stage (`verdicts.ts`), and `states.ts` puts a verdict before the events: GitHub decides whenever it has something to say. What was read is kept for 60 seconds for each project (`keep.ts`), failures included, with one read in flight; the strip's read (`…/live`) never calls GitHub. Two more routes (`…/refresh`, `…/live`) and two test-only ones (`/api/test/workflow/github`, `/api/test/workflow/calls`). Two settings in `env.ts`: `GITHUB_TOKEN` (optional) and `UPKEEP_MAX_AGE_DAYS` (default 8).
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean, before and after the review's fixes |
+| `pnpm typecheck` | clean, before and after the review's fixes |
+| `pnpm test` | 895 passed in 61 files before the review. After its fixes: 924 passed in 61 files for this stage's files (184 new since stage 26). The working tree also held the stage 29 reporter and its 12 tests, written while the review ran; with them 936 passed in 62 files |
+| `pnpm test:e2e --grep "@stage2[67]"` (fresh dev server, throwaway Postgres) | 7 passed, first run (35.5 s); 7 passed again after the review's fixes (36.8 s) |
+| `pnpm test:e2e --grep-invert "@stage2[89]\|@smoke\|@modules-off"` (stages 0 to 27, throwaway Postgres) | 101 passed (6.1 min), before the review's fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100) | 3 passed (32.8 s); 3 passed again after the review's fixes (31.0 s) |
+| `node writes-empty-keep.mjs` (a scratch script against the dev server, after the review's fixes) | Each of the eight writes made no call itself, the next board read called GitHub (11, 19 or 20 calls) and the one after it made none. An event made none and emptied nothing. A project removed and tracked again was read afresh |
+
+The run of stages 0 to 27 was made before the review's fixes. The fixes are in the Workflow module only; the stage 26 and 27 scenarios and the switched-off run were repeated after them, and the whole suite runs again at stage 28. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres; the API was called with `fetch` from the open page, since the page comes at stage 28):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-101 verified stages and their evidence | pass | `github` is `ok` with a `readAt`, and the project's `defaultBranch` is `main`. `alpha` reads verified six times, not started, verified; it is merged, its `pr` is 1 with state `merged`, its column is 8 and nothing needs attention. Its links: the spec and `CLAUDE.md` under `/blob/main/`, the tests' first commit, pull request 1, the checks of `a900000`, pull request 1 again, the lessons file, and run 800. Stage 8 reads "…succeeded 2 days ago." `beta` reads verified five times, waiting, not started, verified, with pull request 2 open, column 6 and one gate waiting. Its stage 4: "`beta` is 3 commits ahead of `main`, the latest "stage 4: beta build", and pull request 2 from `beta` is open." An event with stage 6 leaves that stage `waiting`, with `reported` true there and nowhere else. The fake had been asked 19 times: the repository 1, files 4, first commits 4, comparisons 3, pull requests by branch 2, check runs 2, reviews 2, scheduled runs 1. |
+| E2E-102 failed, waiting and missing gates | pass | `gamma` reads not started, verified, failed, verified, failed, failed, not started, verified, in column 6 with three failed. Its sentences name the commits, the failing check (`test`) and the reviewer. `delta` has stages 2 and 8 verified and the rest not started, column 1, no pull request. Events make `gamma`'s stage 1 `reported` ("…and `specs/gamma.md` is not on `main`.") and `delta`'s stage 4 `reported`, column 4. A marker that is not in the file leaves stage 1 not started and names the marker; changing it to one that is there verifies it. Misses: pull request 4 (merged) verifies stage 7 and closes the miss; adding pull request 5 (open) makes it waiting; pull request 6 (closed without merging) fails it, as does pull request 99, which is not on GitHub. The metrics count 2 misses, 1 closed, 1 rule, 0 tests. `alpha` goes from column 8 to 7 with an open miss, and back to 8 with stage 7 verified once the miss names pull request 4. |
+| E2E-103 the token, and reads that fail | pass | With no token: `github` is `{status:"setup"}`, the default branch is null, `alpha` is all not started with no evidence, `delta`'s stage 4 is still reported, `closed` is null and the fake was asked nothing. A rejected token, a used-up rate limit and no answer each give `error` with the code, a `readAt` and one plain sentence; the reported stage stays and nothing is verified. `mock/elsewhere` gives `not_found`. An unknown script name answers 400 with the list of names. No answer anywhere holds `ghp_` or `github_pat_`. |
+| E2E-104 the keep, Refresh and the strip's read | pass | 0 calls, then 19 for the first board. A second board: still 19, the same `readAt`. The strip's read: still 19, the same `readAt` and the same features. Refresh answers 200: 38 calls and a later `readAt`. A miss with pull request 5, then the board: 58, and `beta`'s stage 7 is waiting. After the script `moved-on`: the strip's read says `unread`, verifies nothing and adds no call; the board then shows `beta`'s stages 6 and 7 verified. `checks-running`: `beta`'s stage 5 is not started, "1 of 2 checks is still running on `b900000`: `test`."; an event makes it reported and adds no call. `upkeep-stale`: `alpha`'s stage 8 fails, "…was 20 days ago, more than the 8 days allowed." `unreachable` twice: the same answer, one read. After the reset every counter is 0. |
+
+**The one real call.** Before this stage was recorded, the tracker's own client read this repository on GitHub once, with GET requests and no token: 15 calls for a read with two features, and 6 more to look at single answers. What the real data showed that the fake did not:
+
+| Real answer | What it changed |
+| --- | --- |
+| The API version header `2026-03-10` is accepted | Nothing; it had been written from the documentation |
+| `e2e` and `src` were first committed together, in "stage 0: skeleton…" | Nothing in the code. A feature whose paths are whole folders fails stage 3 here, truthfully. With its own files it verifies: `e2e/stage22.spec.ts` came before `src/modules/usage`. The steps for registering Canvas Chat say so |
+| Work on the default branch has no branch ahead and no pull request, and this repository has no pull request at all | Stages 4 to 6 stay silent for it. Recorded as the repository's habit, with DECISIONS #130 |
+| One spec file was fetched once for each feature that names it | A read now asks each question once: features that share a spec file or a path share the answer |
+| `Link` headers point at `/repositories/<id>/…`, and a comparison sends one even for two identical refs | The last page's number is read from the header and the page is asked for at the client's own address. Nothing GitHub sends is followed as an address |
+| A check run is named `test`; the workflow run of the same commit is named `CI` | The fallback for a token that may not read check runs shows workflow names. The sentence names whatever was read |
+| A workflow with no scheduled run answers an empty list, a workflow file that is not there answers 404, and a folder asked for as a file answers a list | Three cases the client tells apart; each has a unit test |
+| A read with no token costs about 15 of the 60 calls an hour GitHub allows | The page asks for a token and never calls without one, as the owner asked |
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (32 files), Addendum F, §9 and ten decisions the build had made, and asked for correctness only. It ran `pnpm typecheck`, 365 unit tests and a probe script of its own, made no network request, and reported no blocking defect, one path that could show `verified` without the fact, and narrower ones. All were fixed or recorded:
+
+| Finding | What was done |
+| --- | --- |
+| A commit with more than 100 check runs was judged on its first page, so a failure on the second was never seen | Fixed: every page of a commit's check runs and workflow runs is read. A list of more than 10 pages fails the read, so nothing is decided on a part of one |
+| Only the first 100 reviews were read, and GitHub sends them oldest first, so the ones dropped were the latest | Fixed: every page is read |
+| A pull request closed without merging, whose branch then moved on, had its old head read for stages 3 and 5 | Fixed: while the branch is still on GitHub, the branch speaks. A closed pull request's own head is read only once its branch is gone |
+| A branch more than 100 commits ahead with no pull request had no latest commit, so stage 5 said it had no commit of its own | Fixed: the comparison's last page is asked for, one more call for such a branch |
+| A request that read its rows before a write, and asked for the facts after it, had its read kept for 60 seconds as if it were of the project as it is now | Fixed: the keep remembers what each read was asked about. A read answers for those features and pull requests only, for the board and for the strip; a different question waits for the read in flight and then reads |
+| A branch such as `a/../../../../user` was accepted, and in an address it left the repository | Fixed: refused with 400, as Git refuses it |
+| A token that may not read check runs cost one more call for each feature, above the 8 the contract allows | Reduced and recorded: the refusal is met once in a read, and the other features go straight to the workflow runs. Such a read costs one call more than the contract's figure (DECISIONS #139) |
+| An upkeep run whose date cannot be read gave "succeeded NaN days ago", verified | Fixed: an unreadable date fails the read with `provider_error` |
+| A path with more commits than one page, where GitHub names a next page and no last one, would have taken page 1's oldest commit as the first | Fixed: the pages are followed to the end |
+| A review that was dismissed brought an earlier approval back | Changed and recorded: a dismissed review takes its reviewer's say away (DECISIONS #137) |
+| The lessons file's link is given without checking the file is on GitHub | Recorded, not changed: the check is a fifth call for the project, and the contract allows four (DECISIONS #138) |
+| Refresh during a read joins the read in flight | Recorded as intended (DECISIONS #140) |
+| No test asserted the 10-second limit, or the emptying of the keep by three of the eight writes | A unit test now holds the limit. The eight writes were checked by hand on the dev server, in the table above |
+
+**Defects found and fixed.** Besides the review's: none that outlived its own unit test. The 19 calls of the default script were counted by hand from §9.4 before the fake was written, and matched on the first run.
+
+**Surprises.**
+- The real repository failed stage 3 for the obvious paths. Its tests and its code arrived in one commit at stage 0, and "tests before code" is only true file by file. The fake's histories had all been tidy.
+- GitHub answers check runs to a fine-grained token only on a public repository. The workflow runs of the same commit are the fallback, and their names differ from the check runs' names.
+- The reviewer's most serious finding was a page boundary: 100 of 100 passed, with the failure on page 2. Every list the client reads is now read to its end or not judged.
+
+## Stage 28 — The page (2026-12-21)
+
+**Built.** The Workflow page at `/workflow`, behind the module's gate, with its link in the sidebar (`workflow-link`). The server opens the page with the board already read (`openPage` in `service.ts`), for the project named in `?project=` or the first one. The page then shows, in the order Addendum F gives: the live strip (`live-strip.tsx`), GitHub's state with Refresh, the setup note or the failed read's sentence (`github-status.tsx`), the board of eight columns with a card for each feature and a mark for each gate (`board-view.tsx`, `gate-mark.tsx`), and an opened card's eight stages with their sentences and evidence links (`feature-detail.tsx`). While the page is visible it asks `…/live` every 3 seconds and stops while it is hidden; that question never calls GitHub. The project picker opens another project's board. With no project the page says so (`workflow-empty`); the form that adds one comes at stage 29. Which answer is shown when the strip's and Refresh's cross is one small function with its own unit tests (`components/reads.ts`), and the page's reads of its own API never throw (`components/api.ts`).
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 937 passed in 62 files before the review, with the stage 29 reporter and its 12 tests in the working tree. After the review's fixes: 937 passed in 63 files for this stage's files alone (12 of them new: the page's reads and the rule for which answer is shown), and 949 in 64 files in the working tree |
+| `pnpm test:e2e --grep "@stage28"` (fresh dev server, throwaway Postgres) | 4 passed, first run (55.1 s) |
+| `pnpm test:e2e --grep-invert "@stage29\|@smoke\|@modules-off"` (stages 0 to 28, throwaway Postgres) | 105 passed (6.4 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100) | 3 passed (32.0 s) |
+| `pnpm test:e2e --grep "@stage2[678]"`, after the walkthrough's three fixes | 11 passed (1.0 min) |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off"` (stages 0 to 29, before the review's fixes) | 109 passed (6.7 min) |
+| `pnpm test:e2e --grep "@stage2[6789]"`, after the review's fixes | 15 passed (1.1 min) |
+| The staged files of this stage, exported to a folder of their own after the review's fixes: `tsc --noEmit`, `prettier --check src e2e`, `vitest run` | clean, clean, 937 passed in 63 files |
+
+The review's fixes were made with stage 29 already in the working tree, so the scenarios were run again there, with stage 29's four beside them; the staged files were checked alone by the last row. No assertion of a spec was edited in this stage. `e2e/global-setup.ts` gained one line, which opens `/workflow` once before the suite so the first scenario does not wait for the page to compile.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres, a 1280 by 900 window):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-105 the page and the board | pass | `/api/modules` lists `workflow` with the page `/workflow`. The sidebar link opens it, with one `h1`, "Workflow". With no project: `workflow-empty` and no board. With `alpha`, `beta`, `gamma` and `delta`: eight columns in order with 1, 0, 0, 0, 0, 2, 0 and 1 cards; `delta` in column 1, `beta` and `gamma` in 6, `alpha` in 8. `beta`'s gates read verified five times, waiting, not started, verified, and its card says 1 waiting; `gamma`'s says 3 failed. GitHub's state is `ok`, "GitHub's facts were read just now.", with a read time 0.4 s old and no note or error. The document does not scroll. With a second project the picker lists `tracked` and `elsewhere`; choosing `elsewhere` gives `?project=elsewhere`, no cards and the error `not_found`: "GitHub has no repository mock/elsewhere that the token can read…" |
+| E2E-106 an opened card | pass | `beta`'s panel links to pull request 2, "Pull request 2, open". Its eight rows carry the same states as the card's gates. Row 6 says "Waiting on you"; row 4 holds "stage 4: beta build". Each evidence link is the address §9.2 gives and opens in a new tab with `rel="noopener noreferrer"`. Every row's text contains the API's sentence, backticks included. After `moved-on` and Refresh: row 6 is verified, nothing is waiting, and the button is enabled again. `gamma` was opened from the keyboard (focus, then Enter; `aria-expanded` true): row 3 is failed with its sentence, and row 1 has no evidence link. |
+| E2E-107 without a token, and a failed read | pass | With `no-token`: the setup note names `GITHUB_TOKEN`, links to GitHub's token page and says "read-only"; the state is `setup`, there is no error and no read time; `alpha` is all not started; `delta` is in column 4 with gate 4 reported; the fake was asked nothing. With `token-rejected` and Refresh: the error `token_rejected` in an element with `role="alert"`, the note gone, the gate still reported, the button enabled, one call. A reload shows the same error with no further call. With `default` and Refresh: no error, and `alpha`'s gate 1 is verified. |
+| E2E-108 the live strip | pass | The strip starts not active, "No activity yet", with no `aria-live` and no `role`. An event posted from outside the page showed in 3.4 s: active, the tool `Edit`, stage 4, "Edit src/delta/a.ts Build, for delta"; `delta`'s gate 4 became reported and its card moved to column 4, with no reload. Three events list newest first: `Bash` 5, `Write` 3, `Edit` 4. Two more answers to the strip's question added no call to GitHub. With the page hidden for 7 seconds it asked nothing and the strip did not change; shown again, it asked at once and the strip showed `src/delta/b.ts`. |
+
+**Looked at, beyond the scenarios.** Screenshots in the light and the dark theme, at 1280 pixels and at 820. Three things were changed after looking:
+
+| Seen | Changed |
+| --- | --- |
+| The board was a few pixels wider than a 1280-pixel window, so it scrolled sideways inside its frame | A column's least width went from 7.5rem to 7.25rem; the board now fits |
+| A column header read "1 Specify 1": the stage's number and the count of its cards | The count is in a pill at the header's far end |
+| The headings went from `h1` to `h3` | The board has an `h2` that names the project, its repository and its default branch |
+
+At 820 pixels the board scrolls inside itself and the page does not scroll sideways.
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (17 files), Addendum F, §9 and nine decisions the build had made, and asked for correctness only. It read the staged files, and it also bundled the staged components and ran them in headless Chromium under React's strict mode with every request answered in-process, so it could make the app's own server fail in ways the suite cannot. It reported nothing that breaks a selector, leaks the token or fails on the paths E2E-105 to E2E-108 walk. Its findings were in the page's timer and its failure paths:
+
+| Finding | What was done |
+| --- | --- |
+| With nothing kept, the page's timer asked for the board, which read GitHub. That is against W12 and W15, and the strip waited as long as that read took | Fixed: the timer never asks for the board. With nothing kept the page shows what the hooks report and says Refresh reads GitHub again (DECISIONS #146) |
+| A 200 answer that was not JSON stopped the timer for good, or left Refresh disabled for good. The page's requests had no time limit | Fixed: the page's reads never throw, and each has a limit (8 seconds for the strip's, 2 minutes for a read). Seven unit tests hold it |
+| Refresh's answer could show an older strip than the one on the page, because the server read the events before it waited for GitHub | Fixed on the server: a board is built with the events as they are once GitHub has answered. And while Refresh is under way the strip's answers move the strip only (DECISIONS #147) |
+| A 404 for a project that was removed elsewhere was reported as "the server did not answer", and the alert stayed after its cause had gone | Fixed: a removed project gets its own sentence and a link, and the timer stops. The other alert now says what stays true until a read succeeds (DECISIONS #153) |
+| Closing the opened card from the keyboard left the focus nowhere. A closed card and the closed list of events named, with `aria-controls`, an element that was not in the page | Fixed: Close puts the focus back on the card, and `aria-controls` is set only while the thing it names is there |
+| A project removed between listing the projects and reading one showed "No project is tracked yet" although others were left | Fixed: the page lists again (DECISIONS #154) |
+| "Quiet since" shows the event's own time, while "Active" goes by when it arrived | Recorded, not changed: the API gives an event one time (DECISIONS #151) |
+| The build's decision to read the board once from the timer "needs the owner's yes" | Not asked for: the decision was withdrawn, and the page now does what the addendum says |
+
+**Walked again after the review's fixes** (the same server and window):
+
+| Check | Observed |
+| --- | --- |
+| A miss added through the API while the page was open | Within 3 seconds the line read "GitHub's facts have not been read since this project changed or the app started…", and every mark showed only what the hooks report. In the next 7 seconds the page asked the strip's question 3 times and the board's none, and the fake GitHub's count stayed at 24. Refresh brought the marks back (49 calls) |
+| The strip's question answered once with a 200 that was a web page | 4 questions in 10.5 seconds, and no error in the page |
+| Refresh answered with a 200 that was a web page | The alert "The app's server gave no board just now…", the button enabled again. The alert stayed through the next answers to the strip and went after a Refresh that worked |
+| Refresh held back for 7 seconds, and an event posted during it | The button was disabled meanwhile. The strip showed the new event 3.1 seconds in, while Refresh was still reading, and did not go back to the older one afterwards |
+| Close on the opened card, from the keyboard | The focus was on the card again. A closed card has no `aria-controls`, an open one names the panel |
+| The project removed through the API while the page was open | "Tracked is no longer tracked here, so this board will not change." with a link; no further question was asked in 7 seconds, and the link opened the page with its form |
+
+**Surprises.**
+- All four scenarios passed on their first run, and the review still found a path where the page's own timer had GitHub read. E2E-108 asserts that the strip adds no call, with facts kept; nothing asked what the page does with none kept.
+- The reviewer found the timer's dead end (one bad answer, and it never asks again) by running the components against a server it scripted itself. The suite's server never answers badly.
+
+## Stage 29 — Misses, metrics and setup (2026-12-21)
+
+**Built.** The rest of the Workflow page. An opened card lists its feature's misses and holds the form that logs one (W16); a miss logged without a pull request can be given one later, where it is listed. Loop metrics under the board (W17): four counts in a line of words, and a chart of misses by the stage that should have caught them, drawn as plain SVG with the same numbers in a table. The setup panel (W18): the form that adds a feature, the reporter script and the hooks snippet with a Copy button each, what the reporter sends, the date the hook format was read, the project's name and files (W21), a form that tracks another project, and "Stop tracking". With no project the page shows the form that adds one (W20). The reporter (W19) is one file with no dependency, kept as text in the module (`reporter.ts`) and tested by running that text with Node as a hook would.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 949 passed in 64 files before the review; 953 in 64 files after its fixes (the reporter's and the keep's new tests) |
+| `pnpm test:e2e --grep @stage29` (with stage 28's) | 8 passed (1.1 min) on the first run with the stage wired up |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off"` (stages 0 to 29) | 109 passed (6.7 min) before the form moved into Setup; 109 passed (6.6 min) before the review; 109 passed (6.6 min) after its fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (the switched-off run) | 3 passed (32.4 s) before the review; 3 passed (32.2 s) after its fixes |
+| `pnpm test:e2e --grep "@stage2[6789]"`, after the review's fixes | 15 passed (1.2 min) |
+| `pnpm test:e2e --list`, with `RUN_SMOKE=1`, and with `MODULES_OFF=1` | 109 scenarios in 30 files; 117 with the 8 smoke tests; 3 in the switched-off run |
+
+Every run used the throwaway database on port 5439 with `MOCK_LLM=1`. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, a 1280 by 900 window):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-109 A project and a feature from the page | matched | With no project the page showed the form. "not a repo" was refused with "The repository is written owner/name, as on GitHub." and nothing was stored. `mock/tracked` opened the board at `/workflow?project=tracked` with no card. "Add a feature" opened Setup with the cursor in the key; typing `beta` filled the title, `specs/beta.md`, `tests/beta`, `src/beta` and the branch. The card came up in column 6, the form emptied and said "beta is on the board." `Bad Key` was refused with the sentence about keys, and the board kept one card. A feature with `docs/PRD.md` and the marker `## Addendum F` came up with gate 1 verified, and its row read "docs/PRD.md is on main and holds the line ## Addendum F." Removing it left `beta`, closed the panel and put the keyboard on the board's heading |
+| E2E-110 Misses on the page | matched | An empty form was refused with "Say what was missed, in 1 to 500 characters." A miss with pull request 5 was listed as open, with a link to the pull request; row 7 went to waiting ("1 of 1 miss has no merged pull request yet.") and the card's count of waiting gates to 2. A second miss with a merged pull request was listed as closed, and the counts read 2 logged, 1 closed, 0 rules, 1 test. Removing the first left one item and row 7 verified |
+| E2E-111 Loop metrics | matched | With no miss: zeros and "No miss is logged yet." With four misses: 4 logged, 2 closed, 1 rule, 1 test; "Verify lets the most through: 3 of the 4 misses."; the bars and the table's rows both read 0, 0, 1, 0, 3, 0, 0, 0. With no token and a Refresh: 4 logged, and the other three unknown |
+| E2E-112 The setup panel and the reporter | matched | The panel named both files and "…on Dec 21, 2026." The snippet was the JSON of §9.3 with `http://127.0.0.1:3456` and `tracked`; both Copy buttons filled the clipboard. The copied reporter, saved and run by hand as a hook with a Write and then a Bash `pnpm test`, exited 0 in under 300 ms each time (and in 235 ms with the server stopped). The stored events held the tool, `src/delta/secret.ts`, the branch and stage 5 for the test run, and none of the file's content or the command. An open page showed the event on the strip and the card in column 5 within the next poll. This walk used the reporter as it was before the review; the scenario, which copies the script from the page and runs it, passed again with the rewritten one, and the hand run was repeated (below) |
+
+**Looked at, beyond the scenarios.**
+
+| Check | Observed |
+| --- | --- |
+| The chart, light and dark | Bars are SVG, 24 pixels wide, each centred under its board column, the count on the cap. Tab reaches the chart once and the arrow keys move along the bars. The four counts were first set as four big numbers; they read as a dashboard nobody asked for, and became one quiet line of words |
+| The project's files (W21) | Changing the CI workflow to a file that is not there turned gate 2 to "not started" with ".github/workflows/none.yml is not on main."; naming the upkeep workflow turned gate 8 to verified; the new name showed in the picker, the heading and the panel. `../outside.md` was refused with "A path has no empty part and no `..`." |
+| A miss without a pull request | Listed as open, "no pull request adds it yet", with a field "Its pull request" and "Name it". Naming pull request 4 made it closed with a link, row 7 verified and the count of closed loops 1 |
+| A second project, and stopping it | "Track another project" opened the new board (its repository is not in the fake: `github-error` said not found, and the board stayed usable); the picker listed both. "Stop tracking Elsewhere" asked first, then returned to the first project with its card |
+| Setup, light and dark | Read as one panel in both themes: sections in the order of DECISIONS #156 |
+
+**Defects found and fixed.**
+- The first build opened the form that adds a feature above the board. Addendum F's page section puts it in Setup. Found by reading the page section against the page before the review; the form was moved, and the scenario and the walk were run again.
+- A field's hint was inside its `<label>`, so a screen reader would have read the whole hint as the field's name ("Key Lower-case letters, digits…"). Found when a hand walk looked for the field named "Name" and got the key instead, because the key's hint contains the word "names". The hint is now the field's description (`aria-describedby`).
+- An earlier draft of the reporter passed a fraction of a millisecond to `AbortSignal.timeout`, which throws. The script's rule that nothing may fail the tool call hid the error, and the reporter sent nothing. Found by running a copy with the error printed.
+- A unit test from stage 27 failed once in a full run: it read the clock before the fake dated its upkeep run, so the run was 1.99 days old and not 2. The test now reads the clock after. It then passed in three full runs.
+- The sixteen defects of the review, in the table below.
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (13 files), Addendum F, §9 and thirteen choices the build had made, and asked for correctness only. It read the staged files, extracted the reporter's text unchanged and ran it as a program 33 times with inputs of its own (a 20 MB file, input that is not JSON, standard input that never closes, a stand-in for Git that answers after 4 seconds, a server that hangs), and ran the module's unit tests on 2 and on 4 cores. It found nothing that blocks the stage: in no run did the reporter send content, a command or a prompt, exit with anything but 0, or print. It listed 16 smaller defects:
+
+| Finding | What was done |
+| --- | --- |
+| The check for a test command was wrong both ways. A commit message that holds "pnpm test passes", a here-document and `vitest --version` reported Verify; `pnpm vitest run`, `pnpm -r test`, `env CI=1 pnpm test`, `pnpm.cmd test` and 24 more reported nothing | Fixed: the reporter reads the line as commands (DECISIONS #164). The unit tests hold 52 commands that count and 23 that do not, the reviewer's among them |
+| A write during a read put two reads of GitHub in flight for one project, against "one read in flight for each project". The line is stage 27's; this stage's page reaches it | Fixed in the keep, with a unit test that counts the reads in flight (DECISIONS #169) |
+| With no time left, the reporter gave Git a limit of 0, which Node reads as none. With a slow Git, 6 of the reviewer's 56 runs took 5.8 seconds | Fixed: the time left is never 0 (DECISIONS #163) |
+| A path was counted from the folder Claude Code was started in, not from the repository's top | Fixed: the nearest folder above that holds `.git` (DECISIONS #167), with a unit test started in `packages/web` |
+| A folder given the POSIX way with a file given the Windows way produced an absolute path, which the server refused, so the whole event was lost. The same for a file named `a\b.ts` or `c:x.ts`; and a top folder named `..hidden` lost its path | Fixed: a path the tracker would refuse is left out and the event still goes; `..hidden` keeps its path (DECISIONS #168), with unit tests |
+| Under twice as many busy processes as cores, the reporter took 2.3 seconds, and 16 of 18 started at once posted nothing | The limit is 1.5 seconds now, not 1.7. Beyond that it is recorded, not fixed (DECISIONS #163) |
+| A removal that failed said nothing | Fixed for a miss, a feature and a project: the server's sentence is shown (DECISIONS #160) |
+| Copy did nothing where the browser gives no clipboard, such as the app's address on a local network | Fixed: the text is selected, and the button says so (DECISIONS #172) |
+| The keyboard's focus was lost after "Close setup", after a miss was removed and after "Name it" | Fixed (DECISIONS #173) |
+| The settings form stored a space typed around the instruction file and the CI workflow | Fixed: every field is trimmed |
+| Text that is no number in the pull request field logged the miss with no pull request | Fixed: the form says "A pull request is named by its number, such as 12." (DECISIONS #174) |
+| A second repository of the same name could not be tracked from the page | Fixed: the form takes a key (DECISIONS #171) |
+| The repository could not be changed in Setup, though W21 and the API allow it | Fixed: Setup has the field |
+| After a write nothing showed that the board was being read again, and the form could be used meanwhile | Fixed: the form waits for the board, and Refresh shows the read (DECISIONS #170) |
+| The README promised a link to the evidence for every gate | Fixed: "where GitHub has a page for the fact", as W8 says |
+| A count's value stood before its term in the list; a label on a block with no role; "Node 18 or later and nothing else", though the branch needs Git | Fixed, all three |
+
+It also wrote, under "not checked", a guess that Node 18 may take `localhost` for `::1` alone. A probe on Node 22 with that choice switched off confirmed it (connection refused against a server on `127.0.0.1`). The reporter now tries `127.0.0.1` once when `localhost` cannot connect (DECISIONS #166).
+
+**Walked again after the review's fixes** (the same server and window):
+
+| Check | Observed |
+| --- | --- |
+| A second repository of the same name | `other/tracked` was refused with "The key tracked is taken."; with the key `tracked-two` it opened its own board |
+| The repository and two paths changed in Setup, with spaces typed around them | Stored as `mock/tracked`, `CLAUDE.md` and `.github/workflows/ci.yml`; the board's line read "mock/tracked on GitHub, default branch main" and GitHub's state was read |
+| Close setup, from the keyboard | The focus was on the Setup button |
+| "Stop tracking", refused by the server once | "The server could not remove it." beside the button, and both projects still tracked; the second try removed it |
+| `1e` typed as a miss's pull request | The field's value was empty and its content unreadable; the form said so and logged nothing |
+| A miss logged while the board's read was held back for 2.5 seconds | The form's button and Refresh were disabled until the read ended, and the miss was listed when it did |
+| "Name it" with nothing typed, then with 4 | The sentence about a number; then the miss was closed and had the focus |
+| A miss's removal, refused once and then allowed | The server's sentence in the miss, and the miss still listed; then removed, with the focus on "Misses" |
+| A feature's removal, refused | The server's sentence beside the button, and the card still on the board |
+| A feature added while the board's read was held back for 2 seconds | The form stayed disabled and said nothing; when the card was on the board it said "gamma is on the board." |
+| Copy with no clipboard in the browser | The button read "Selected: copy it with the keyboard", and the selection was the snippet |
+| The reporter by hand, after the rewrite (192 lines) | An edit: 134 ms, exit 0, the tool, the branch and `src/modules/workflow/reporter.ts`, with none of the content. `cd x && SECRET=1 pnpm test:e2e --grep @stage29`: 125 ms, stage 5 and no command. A server that never answers: 1,533 ms. A server that is down: 153 ms. Nothing printed in any run |
+
+**Surprises.**
+- The reviewer's most serious finding about the page was in stage 27's code. Nothing wrote during a read until this stage's page did.
+- A commit message is a shell command. Claude Code writes its commits with a here-document, so the first version of the reporter would have reported Verify for every commit whose message said that the tests pass.
+- Putting the reviewer's 52 commands into one unit test made the test fail: fifty reporters started at once starved each other until the slowest gave up before posting. They now run six at a time.
+- A unit test from stage 27 failed once in a full run at this stage, on a difference of a millisecond between two reads of the clock.
+
+## v1.6 final acceptance (2026-12-21)
+
+As for v1.5, the container under test ran as a second Compose project (`docker compose -p canvas-accept`, with an override file that sets the mock model and the settings the mock suite pins) on its own volumes, on port 3460. It was removed afterwards with `down -v --rmi local`, and the throwaway Postgres of the dev-server runs was stopped. The owner's containers, the image `canvas-chat-app:latest` and the volume `canvas-chat_pgdata` were not started, rebuilt or changed: their ids and creation times were read before the build and again after the removal, and they are the same.
+
+| Step | Result |
+| --- | --- |
+| `pnpm format:check` / `pnpm typecheck` / `pnpm test` | clean / clean / **953 unit tests passed** in 64 files |
+| `pnpm test:e2e` (dev server, mock model, scripted GitHub, throwaway Postgres) | **109 passed / 0 failed** (6.6 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (dev server, Evals, Video, Usage and Workflow switched off) | **3 passed** (E2E-68, E2E-91 and E2E-100, 32.2 s) |
+| `docker compose -p canvas-accept … up -d --build`, then `/api/health` | 200 `{"status":"ok","db":"ok"}` on fresh volumes. The app runs as `node`. Migration `0004_workflow_tracker` ran: the four `workflow_` tables are there. |
+| `GITHUB_TOKEN` | Not set: not in the container (length 0), not in `.env`, not in the shell, and not a Windows user or system variable. Only presence and length were read. |
+| `BASE_URL=http://127.0.0.1:3460 pnpm test:e2e` (container) | **109 passed / 0 failed** (5.4 min) |
+| The same container restarted with `DISABLED_MODULES=evals,video,usage,workflow`, then `MODULES_OFF=1 BASE_URL=… pnpm test:e2e` | **3 passed** (E2E-68, E2E-91 and E2E-100, 5.3 s) |
+| MCP walkthrough on the container | **E2E-97 to E2E-112: 16 pass / 0 fail** (details below), plus a spot check of the older flows |
+| `RUN_SMOKE=1 pnpm test:e2e --grep @smoke` (real model and real account, dev server, throwaway Postgres) | **1 failed, 7 did not run.** SMOKE-1 failed because the one model `.env` allows is gone from OpenRouter (see below). The smoke tests run in order and stop at the first failure. |
+| `RUN_SMOKE=1 pnpm test:e2e --grep "SMOKE-7\|SMOKE-8"` (the two that only read) | **2 passed** (37.6 s). SMOKE-7 read the real account. SMOKE-8 took its branch for no token. |
+
+That is all 112 scenarios (E2E-01 to E2E-112) on the dev server and on the production build.
+
+**MCP walkthrough on the container**
+
+The engine scenarios of stages 26 and 27 have no page of their own, so they were walked with requests made from the page, as their specs do. The page scenarios of stages 28 and 29 were walked through the page.
+
+- E2E-97: `/api/modules` lists `workflow`, switchable and enabled, with no tools and no kinds. The first project came back 201 with key `elsewhere`, `CLAUDE.md`, `.github/workflows/ci.yml` and two nulls. The four bad bodies answer 400 with an `error`, and the same project again answers 409 `exists` with one project listed. `csv-export` took its default paths; `v1.6-workflow` came back as sent. The five bad features answer 400 and a second `csv-export` 409. The board has both features, eight stages each with the names in order, all `not_started`, and a quiet `live`. The rename shows on the board; the deletes answer 204, then the board answers 404, as do an unknown board, feature and miss. Pass.
+- E2E-98: the event on `main` left stage 2 `not_started` and is listed with no feature and stage 2. The five events on the branch reported stages 1 to 5 in turn, and `currentStage` followed. `README.md` changed nothing; `docs/LESSONS.md` reported stage 7 with `currentStage` still 5. No stage was `verified`. `live.last` is the lessons edit with `Close loop` and `csv-export`; eight events, newest first; `?limit=3` gives three; the `at` sent is the `at` listed. The feature `later`, added after its event, has stage 4 reported. All eight bad bodies answer 400 and added no event, the unknown project 404, the 5,000-byte body 413, and the three write methods 405. Pass.
+- E2E-99: the metrics start at 0 with three nulls. The first miss came back trimmed with no pull request: stage 7 `waiting`, attention 1, `currentStage` 1. With pull request 12 named the stage is `reported` and the miss `unknown` with its link. Three misses give 2 for stage 5, 1 for stage 3 and `mostMissed` 5; a fourth makes a tie, and `mostMissed` is 3. The seven bad misses answer 400 and an unknown feature 404. After a delete there are 3. The chat made beforehand is still the one conversation, with "Coffee Guide" at version 1; after the reset both lists are empty. Pass.
+- E2E-100 (the container restarted with the four modules off): `/api/modules` shows `workflow` as not enabled, the sidebar has no module link, and `/workflow`, the projects list, adding a project, posting an event and both test routes answer 404. The reset answers 200. Pass.
+- E2E-101: `github.status` is `ok` and the default branch `main`. `alpha` has stages 1 to 6 and 8 verified, is merged with pull request 1, stands at stage 8 with nothing waiting, and its evidence links are the seven the scenario lists. Stage 8 reads "…succeeded 2 days ago." `beta` has stages 1 to 5 and 8 verified, stage 6 `waiting`, stands at stage 6, and its stage 4 reads "`beta` is 3 commits ahead of `main`, the latest "stage 4: beta build"…". An event for stage 6 left it `waiting`, now also reported, and it is the only reported stage. Pass.
+- E2E-102: `gamma` reads not started, verified, failed, verified, failed, failed, not started, with 3 failed, at stage 6. Its stage 3 says the implementation's first commit came before the tests', and its stage 5 names the failed check `test`. `delta` has stages 2 and 8 only, at stage 1; one event each moved `gamma`'s stage 1 and `delta`'s stage 4 to `reported`. The marker `## Addendum Z` is not found, and its sentence says so; `## Addendum F` verifies. Misses with pull requests 4, 5, 6 and 99 gave `verified`, `waiting`, `failed` and `failed`; after the deletes `waiting`, with metrics 2, 1, 1 and 0. `alpha` went from stage 8 to 7 with an open miss and back to 8 once pull request 4 was named. Pass.
+- E2E-103: with `no-token` the board's `github` is `{ status: "setup" }`, nothing is verified, `delta`'s stage 4 is still reported, `closed` is null and the calls are 0. `token-rejected`, `rate-limited` and `unreachable` each give `error` with that code, a read time and a message, and keep the reported stage. A project for `mock/elsewhere` gives `not_found`. No board text contains `ghp_` or `github_pat_`. Pass.
+- E2E-104: the first read made 19 calls, a second read and the strip's read made none, and Refresh made 19 more with a later time. A miss emptied the keep. After `moved-on` the strip's answer is `unread` with nothing verified and no call, and the board then has `beta`'s stages 6 and 7 verified. `checks-running`: stage 5 is not started, "…still running…", and an event makes it reported with no call. `upkeep-stale`: stage 8 failed, "…was 20 days ago, more than the 8 days allowed." Two reads of an unreachable GitHub made one round of calls and gave the same answer. After the reset the calls are 0. Pass.
+- E2E-105: `workflow-link` opened `/workflow`, with one `h1` and the empty state. With four features tracked there are eight columns named in order, counting 1, 0, 0, 0, 0, 2, 0, 1; `delta` is in column 1, `beta` and `gamma` in 6, `alpha` in 8. `beta`'s gates read verified five times, waiting, not started, verified, with 1 waiting; `gamma` has 3 failed. The status is `ok` with a read time. With a second project the picker has two options; choosing `elsewhere` puts it in the URL, shows no card and the error `not_found`. Pass.
+- E2E-106: the `beta` card opened with the link to pull request 2, eight rows matching the card's gates, "Waiting on you" in row 6, "Verified" in row 1 and "stage 4: beta build" in row 4. The evidence of stage 1 opens `…/blob/main/specs/beta.md` in a new tab with `noopener noreferrer`; stage 6 links to the pull request and stage 7 to the lessons file. After `moved-on` and Refresh, row 6 is verified and the card has 0 waiting. From the keyboard, Enter on the `gamma` card opened it: row 3 failed, row 1 with no evidence link, every row with a sentence. Pass.
+- E2E-107: with `no-token` the setup note names `GITHUB_TOKEN`, `github.com/settings/personal-access-tokens` and "read-only"; the status is `setup`; `alpha`'s gates are all not started and `delta` is in column 4 with its gate reported; the calls are 0. After `token-rejected` and Refresh the error reads "GitHub rejected the token. Create a new read-only token and set GITHUB_TOKEN to it.", the setup note is gone and the button is enabled. A reload made no call and still shows the error. After `default` and Refresh the error is gone and `alpha`'s stage 1 is verified. Pass.
+- E2E-108: the strip started inactive with "No activity yet". An event posted from outside reached the strip in 3.0 s with no reload: `Edit`, stage 4, the path, "Build" and "delta"; the card moved to column 4 with its gate reported. After two more events the newest is `Bash` at stage 5 and the list reads Bash, Write, Edit. Two more answers from `…/live` made no GitHub call. While the page reported itself hidden, no request went to `…/live` in 7 s; made visible again, it showed `src/delta/b.ts`. Pass.
+- E2E-109: `not a repo` was refused with "The repository is written owner/name, as on GitHub." and nothing was added. `mock/tracked` opened the board at `?project=tracked` with no card. The key `beta` filled in `specs/beta.md`, `tests/beta`, `src/beta` and `beta`, and its card landed in column 6. `Bad Key` was refused with one card still there. `marked` with `docs/PRD.md` and `## Addendum F` gave a second card titled "A marked spec" with stage 1 verified. Deleting it from its opened card left one card on the page and in the API. Pass.
+- E2E-110: an empty miss was refused with "Say what was missed, in 1 to 500 characters." The first miss is listed as open at stage 5 with its text and the link to pull request 5; row 7 is waiting, the card has 2 waiting and the field is empty again. The second, with pull request 4, is closed, and row 7 still waits. Deleting the first left one item, row 7 verified, 1 waiting, and one miss in the API. Pass.
+- E2E-111: with no miss the count is 0, the empty note shows, and there is no bar. With four misses the counts are 4, 2, 1 and 1, and the most missed stage is 5, "Verify". The eight bars and the eight table rows both read 0, 0, 1, 0, 3, 0, 0, 0, and the row for stage 5 reads "5 Verify 3" (the table is behind "Show the stages as a table"). After `no-token` and Refresh the misses are still 4 and the other three are `unknown`. Pass.
+- E2E-112: the setup panel names `.claude/settings.json` and `.claude/hooks/workflow-report.mjs`, and says the hook format was read on Dec 21, 2026. The snippet is the JSON of §9.3 with `http://127.0.0.1:3460` and `tracked` filled in, and both Copy buttons put their text on the clipboard. The reporter was run with Node from a new Git folder on branch `delta`, from a file with the same SHA-256 as the text on the page. For a `Write` it exited 0 in 143 ms and the newest event was `Write`, `src/delta/secret.ts`, `delta`, stage 4, feature `delta`. For a `Bash` running `pnpm test --reporter=SECRET-FLAG` it exited 0 in 136 ms: `Bash`, stage 5, no path. The events hold neither `TOP-SECRET-CONTENT` nor `SECRET-FLAG`, and neither does the page. Against `http://127.0.0.1:9` it exited 0 in 118 ms and added no event. It printed nothing in any run. The strip was looked at after both runs: the newest is the `Bash`, the `Write` is listed under it with its path, and `delta`'s gates for stages 4 and 5 are reported. Pass.
+- Older flows: "Write a document about coffee" made "Coffee Guide" and "Draw a login flowchart" made "Login Flow" with the diagram editor's canvas, both in one conversation. `/evals`, `/video` and `/usage` each open with their heading and their controls. The sidebar links are Evals, Video, Usage and Workflow. No page error. Pass.
+
+**The smoke run, and the model that is gone**
+
+`.env` allows one model, `inclusionai/ling-3.0-flash-vl`, and names it as the default and the task model. OpenRouter answered SMOKE-1's chat with "inclusionai/ling-3.0-flash-vl is no longer available on OpenRouter: no provider serves this model anymore", and the model is not in OpenRouter's public list of 488 models read the same hour. The v1.5 smoke run passed with a real model a week earlier; which model `.env` named then was not written down.
+
+- This is the settings file, not v1.6: no code of the chat changed in this version, and the same 109 scenarios pass with the mock model.
+- No other model was put in its place for the run. The list of allowed models is the owner's control over what their key is billed for, so choosing a model is the owner's decision. Five siblings from the same maker are listed and take tool calls, among them `inclusionai/ling-3.0-flash` and `inclusionai/ling-3.1-flash`.
+- The owner's own stack reads the same `.env`. Its chat was not tried, because that would add a chat to the owner's data, but it names the same model.
+- What the spec saw: the assistant's message stayed empty for the 30 seconds it waited. What the page shows a person when a model call fails was not looked at in this run.
+
+**PRD success metrics (Addendum F)**
+
+| Metric | Target | Measured | Met |
+| --- | --- | --- | --- |
+| Stages shown as verified without a fact from GitHub | 0 | 0. Events alone never verify (E2E-98, and the event for stage 6 in E2E-101). With no token, a rejected token, a limit reached or GitHub out of reach, nothing is verified (E2E-103, E2E-107). The strip's answer after a change it has not read is `unread` (E2E-104). | Yes |
+| Responses to the browser that contain the token | 0 | 0 with the scripted GitHub: no board or error text contains a token's prefix (E2E-103), and the client's unit tests check its messages. With a real token: for the owner, after hand-over (SMOKE-8 asserts it once `GITHUB_TOKEN` is set). | Yes, with the mock |
+| Events stored with file contents, a command or prompt text | 0 | 0. A body with any extra field is refused (E2E-98). The reporter sent neither the file's content nor the command (E2E-112, on the dev server and on the container). | Yes |
+| Calls to GitHub for one read of a project with two features | 20 or fewer, and none on a reload within 60 seconds or from the strip | 19 with the scripted GitHub; 15 in the one real read of stage 27. None on a second read, on a reload or from the strip (E2E-104, E2E-107, E2E-108). | Yes |
+| From a hook firing to the strip showing it | Under 5 seconds | The reporter takes 0.12 to 0.15 s; the strip showed an event 3.0 s after it was posted, with its 3-second poll. | Yes |
+| Canvas Chat's own feature `v1.6-workflow` verified for Prepare, Define done and Build | Once the branch is on GitHub and a token is set | For the owner, after hand-over. Nothing was pushed and no token is set. | Open |
+| Files outside `src/modules/workflow/` that the module needs | Route files, the module list, the env file, `.env.example`, one migration, one line in Compose, the Playwright settings, and the tests and documents that name every module | As planned: 3 page files and 12 route files under `src/app/`, `src/modules/index.ts`, `src/lib/env.ts`, `.env.example`, the migration with its snapshot and journal, `docker-compose.yml`, `playwright.config.ts`, `e2e/global-setup.ts` (it warms the new routes), the two tests that name every module, `src/lib/env.test.ts`, and the module lists in `README.md` and `CLAUDE.md`. No shell or core source file other than `env.ts` changed. | Yes |
+| Existing behaviour changed | None: every existing scenario passes with no spec edited | E2E-01 to E2E-96 pass on the dev server and on the container. No existing spec lost or changed an assertion: `e2e/smoke.spec.ts` gained SMOKE-8, `e2e/global-setup.ts` gained 15 lines that warm routes, and the other changes under `e2e/` are new files. | Yes |
+
+**Skipped tests**
+
+- **SMOKE-1 failed and SMOKE-2 to SMOKE-5 did not run**, for the reason above. Once `.env` names a model that exists: `RUN_SMOKE=1 pnpm test:e2e --grep @smoke`, with `DATABASE_URL` pointing at a throwaway database. (Added 2026-12-22: the owner had them run once with a stand-in model, and they pass. See the next section.)
+- **SMOKE-6 (one real clip).** Unchanged from v1.4: it spends real money, so it waits for the owner's say-so (`RUN_SMOKE=1 RUN_VIDEO_SMOKE=1 pnpm test:e2e --grep SMOKE-6`).
+- **SMOKE-8's branch for a token.** No `GITHUB_TOKEN` is set, so the test took its other branch: `github.status` is `setup`, nothing is verified, and GitHub is not called.
+
+**Known issues**
+
+1. **No stage has been verified against the real GitHub with a token.** Every "verified" in this version was shown with the scripted GitHub. The real API was read once, without a token, in stage 27; what it showed is in that section.
+2. **Review cannot pass for a solo owner.** GitHub does not let the author of a pull request approve it, so when every pull request is the owner's, stage 6 stays "waiting on you" until a second account or a review app approves (open question 1).
+3. **Work done on the default branch leaves Build, Verify and Review silent.** They read the feature's branch and its pull request.
+4. **A feature whose paths are whole folders fails Define done.** In this repository `e2e` and `src` began in the same commit. A feature should name its own spec files and its own module folder.
+5. **The reporter guesses at Verify.** A script named `test:…` counts whatever it runs, a command inside `sh -c "…"` is not seen, and a container named like a test runner counts (DECISIONS #164). It only sets "reported"; GitHub's checks decide "verified".
+6. **Under heavy load the reporter gives up after 1.5 seconds and that event is lost** (DECISIONS #163). It never delays or fails the tool call.
+7. **Facts are up to 60 seconds old** unless Refresh is pressed, by design, to stay inside GitHub's limits.
+8. **One narrow window on the page.** A poll answered between a write landing and the page's own read can show hollow marks for the length of that read (DECISIONS #170).
+9. **The model in `.env` is gone from OpenRouter**, as above. It is not part of v1.6, and it stops the real-model smoke tests and, most likely, chat on the owner's stack.
+10. The known issues of v1.5 are unchanged.
+
+**To use v1.6 on the owner's stack.** The owner's database has had migrations `0000` to `0003` (read from its migration table; nothing was changed). It has not had **`0004_workflow_tracker`**, which creates four tables (`workflow_projects`, `workflow_features`, `workflow_events`, `workflow_misses`), their foreign keys and four indexes (corrected on 2026-12-22: this said five), and alters no existing table. Dump the database first (`pg_dump -Fc` into `.backups/`), count the rows of every table, then `PORT=3300 docker compose up -d --build` and compare the counts. This was not run on the owner's stack. (Added 2026-12-22: the owner then asked for it. See "v1.6 on the owner's stack" below.)
+
+## v1.6 smoke run with a stand-in model (2026-12-22)
+
+The owner read the final report and asked for the five smoke tests that had not run, with `inclusionai/ling-3.0-flash` standing in for the model that is gone, for this run only. `.env` was not edited: the three model settings were passed in the environment of the one command, and `.env` was read again after the run and still names `inclusionai/ling-3.0-flash-vl` three times.
+
+| Step | Result |
+| --- | --- |
+| OpenRouter's public list of models (free, no key sent) | 489 models. `inclusionai/ling-3.0-flash` is listed at $0.021 and $0.063 per million tokens, takes tool calls and reads text only. `inclusionai/ling-3.0-flash-vl` is still not listed. |
+| `RUN_SMOKE=1 ALLOWED_MODELS=inclusionai/ling-3.0-flash DEFAULT_MODEL=… TASK_MODEL=… pnpm test:e2e --grep @smoke` (dev server, real model and real account, a new throwaway Postgres on port 5439) | **7 passed, 1 skipped** (50.0 s). SMOKE-1 to SMOKE-5, SMOKE-7 and SMOKE-8 passed. SMOKE-6 was skipped, as before. |
+
+The real-model tests came back in 1.7 to 3.3 seconds each, fast enough to look like the mock model, so what the run stored was read from the throwaway database before the result was written down:
+
+- The conversation's model is `inclusionai/ling-3.0-flash` and its title is "Pong". The mock model's folder has no script that contains "pong", "Smoke Test" or "Changed Heading".
+- Each of the four assistant messages has a reasoning part with OpenRouter's metadata. Three of them have a tool call: `create_document`, `edit_document` and `create_diagram`.
+- SMOKE-2 and SMOKE-3: the document "Smoke Test" has 2 versions.
+- SMOKE-4: the diagram "Simple Flowchart" has 1 version.
+- SMOKE-5: the eval run is `done` for `inclusionai/ling-3.0-flash` on the `title` group: 4 results, all `pass`, 316 tokens in and 32 out, $0.0000087 in total, 0.9 to 1.7 s each.
+- dotenv reported 8 of the 13 names of `.env` injected, so the five passed in the environment (the three model settings, `RUN_SMOKE` and `DATABASE_URL`) were kept.
+- The run's log has no line with "error" in it.
+
+What this run does not show:
+
+- **The cost of the four chat turns was not measured.** The database prices eval results only. At the listed prices the whole run should be a small fraction of a cent; that is an estimate.
+- **The owner's settings are as they were.** `.env` still allows only the model that is gone, so known issue 9 of the final acceptance stands: the smoke run fails again without the three settings, and chat on the owner's stack most likely fails until `.env` names a model that exists.
+- **SMOKE-6** (one real clip) and **SMOKE-8's branch for a token** are as before: not run.
+- **Images.** The stand-in reads text only, by OpenRouter's list. Whether the model `.env` names read images too (its name ends in `-vl`) could not be checked, since it is not listed. No smoke test sends an image.
+
+The throwaway Postgres of 2026-12-21 no longer existed, so a new one was started from the local `postgres:16-alpine` image and stopped after the run. The owner's containers were not touched.
+
+**Later the same day: the model in `.env`, and a second look for a token**
+
+The owner then asked for the model in `.env` to be changed. The three settings now name `inclusionai/ling-3.0-flash`, so the lines above that say `.env` still names the model that is gone are true of the run and no longer of the file.
+
+- Nothing else in the file changed. Its SHA-256 after the edit is the one worked out beforehand for the file with only that name replaced, and it has the same 32 lines.
+- `.env` is ignored by Git, so the change is in no commit.
+- Not done: the plain smoke command was not run again with the new file. The run above passed with the same three values passed in the environment.
+- Not done: the owner's running app was not recreated. It was started with the old values, so its chat most likely still fails until the container is next recreated.
+- The owner also asked for the environment to be checked for a GitHub token. There is none: no process, user or system variable has a name like one or a value that starts as a GitHub token does, `GITHUB_TOKEN` and `GH_TOKEN` have length 0 in all three places, and `.env` has no name that starts with `GITHUB_` or `GH_`. Only names, lengths and the first characters' kind were read.
+
+## v1.6 on the owner's stack (2026-12-22)
+
+The owner asked for their own stack to be upgraded, with a dump first, and during the upgrade added a GitHub token as a system variable. This section replaces the last sentence of the final acceptance above, which said the upgrade had not been run there.
+
+| Step | Result |
+| --- | --- |
+| The stack before | Both containers running, the app on port 3300 from the image of 2026-12-14 (v1.5), started with the model that is gone. The database had 4 of 5 migrations applied. The app listed 4 chats. |
+| The pending migration, read first | `0004_workflow_tracker` creates four tables, three foreign keys and four indexes, and alters no existing table. The final acceptance said five indexes; the file was counted this time, and that sentence is corrected. |
+| Every table, before | 11 tables. Each was counted and its rows hashed (md5 over every row as text, in a fixed order) for the comparison below. |
+| `pg_dump -Fc` | An 85 KB dump with all 11 tables, listed with `pg_restore -l`, copied to `.backups/` (ignored by git) with the same SHA-256 in the container and on disk. |
+| The image that was running | Given a second name, `canvas-chat-app:before-v16`, so that it can be started again. |
+| `PORT=3300 docker compose up -d --build`, with the management key passed in from the system variable | Exit 0 in 42 s. The image was built and the app container recreated. The database container was left running, with the same id and start time. `/api/health` answers 200 `{"status":"ok","db":"ok"}` on port 3300. Windows has ports 2996 to 3095 reserved today, so port 3000 would have failed again. |
+| Every table, after | The ten tables that hold the owner's data have the same number of rows and the same hash as before. The migration table went from 4 to 5. The four `workflow_` tables are there and empty, with their three foreign keys and four indexes. |
+| The container | Runs as `node`; the media volume is writable; both OpenRouter keys are set (by presence and length); the three model settings read `inclusionai/ling-3.0-flash`; the mock model is off; a test route that only reads (`GET /api/test/workflow/calls`) answers 404. `/app` holds no dump. |
+| The app, by requests made inside the container | `/api/modules` lists chat, diagrams, evals, video, usage and workflow, all on. `/`, `/settings`, `/usage`, `/evals`, `/video` and `/workflow` answer 200. `/api/settings` names the new model, and the app's own check of it says it is allowed and takes tool calls. `/api/conversations` lists 4 chats. `/api/workflow/projects` answers 200 with an empty list. `/api/usage` has all three sections read from the real account, 30 days, and a balance that is bought minus used. No page and no answer contains a key. |
+| The app, in a browser | `/workflow` has its one heading, the note that no project is tracked yet and the form for the first one. The sidebar has Evals, Video, Usage, Workflow and Settings. `/` lists the 4 chats, and the model picker offers `inclusionai/ling-3.0-flash` only. No console error or warning. |
+
+**The token**
+
+| Step | Result |
+| --- | --- |
+| `GITHUB_PAT` | A system variable the owner added during the upgrade. Length 93, and a fine-grained token by its first characters. Only the length and the kind were read. The repository is public (`"private": false` from GitHub), so a token with access to public repositories and no permission is enough. |
+| `RUN_SMOKE=1 pnpm test:e2e --grep SMOKE-8`, with the token passed in as `GITHUB_TOKEN` (dev server, a throwaway Postgres) | **1 passed** (39.7 s; the test itself 1.9 s, against 0.14 s without a token). This is SMOKE-8's branch for a token, run for the first time: `github.status` is `ok`, the default branch is read, stages 1 and 2 are verified with links to github.com, stage 4 is not started, and the board's text does not contain the token. The run's log does not contain it either. |
+| `PORT=3300 docker compose up -d`, with the token and the management key passed in | The app container was recreated from the same image. Health 200. In the container `GITHUB_TOKEN` has length 93. `/workflow`, `/api/workflow/projects`, `/api/modules`, `/api/settings` and `/` contain neither the token nor a key. All 15 tables have the same rows and hashes as after the upgrade, and the app lists 4 chats. |
+
+This is the first time a stage was verified against the real GitHub with a token: Specify and Prepare, for the feature SMOKE-8 makes. Known issue 1 of the final acceptance now stands for stages 3 to 8 only, and the metric "responses to the browser that contain the token" was measured with a real token once: 0.
+
+**Not done on this stack**
+
+- **No chat was sent.** It would add a chat to the owner's data. The model was proved on the same code in the smoke run above. On this stack the settings and the app's own check of the model were read.
+- **The reset route was not called to prove it is off.** If the mock setting were on by mistake, that call would empty every table. The container's setting was read, and a test route that only reads was asked. (The v1.5 record above says the reset route answers 404: it was called then, and should not have been.)
+- **No project is registered and no hook is installed.** Those are the owner's steps. So the token was not seen at work on this stack, only in the smoke test on the same code.
+
+**Known issues**
+
+- **The port and the token are set by the command, not by a file.** `.env` has `PORT=3000` and no `GITHUB_TOKEN`. A plain `docker compose up -d` goes to a port Windows has reserved today, and it would recreate the app without the token, because the owner's variable is named `GITHUB_PAT` and Compose looks for `GITHUB_TOKEN`. Start it with both passed in, or add a system variable named `GITHUB_TOKEN`, or put the token in `.env`.
+- **`.backups/` is not in `.dockerignore`.** The dumps are sent to Docker with the rest of the folder and stay in the build stage's cache on this machine. They are not in the image that runs. Adding the folder to `.dockerignore` is proposed to the owner.
+- **A failing test of a secret would print the secret.** `expect(text).not.toContain(token)` in SMOKE-7 and SMOKE-8 prints the expected text when it fails. The run above wrote its log to a file and read it back with the token replaced. Changing the three assertions so that a failure prints no secret is a change to a spec, and is proposed to the owner.
+- **To go back:** `docker tag canvas-chat-app:before-v16 canvas-chat-app:latest`, then start the stack. The v1.5 code should run on the upgraded database, since the migration only added tables; this was not tried. To remove the spare name: `docker rmi canvas-chat-app:before-v16`.
+
+**The first tracked project**
+
+The owner then asked for Canvas Chat to be registered on this stack. The project and its feature were added with requests to the app's own API, with the values given in the final report and a title for the card.
+
+| Step | Result |
+| --- | --- |
+| `POST /api/workflow/projects` | 201. "Canvas Chat" for `dkmiller321/canvas-chat`, with the key `canvas-chat`, `CLAUDE.md`, `.github/workflows/ci.yml`, no upkeep workflow, and `docs/KIT_FEEDBACK.md` as the lessons log. |
+| `POST …/features` | 201. `v1.6-workflow` on the branch of that name, titled "Workflow tracker (v1.6)". The spec is `docs/PRD.md` with the marker `## Addendum F`. The tests are the four stage specs and `e2e/workflow-helpers.ts`. The implementation is `src/modules/workflow` and `src/app/api/workflow`. |
+| The board, read with the real token | 200 in 2.6 s. `github.status` is `ok` and the default branch is `main`. Prepare is **verified**: "`CLAUDE.md` and `.github/workflows/ci.yml` are on `main`", with a link to the file on GitHub. The other seven are not started, each with its reason: `docs/PRD.md` is on `main` with no line that starts with `## Addendum F`; no commit touches the feature's paths; the branch is not on GitHub; there is no commit for checks to run on; there is no pull request; no miss is logged; the project names no upkeep workflow. The answer contains neither the token nor a key. |
+| A second read, and the strip's read | 9 ms and 8 ms. Both are kept answers. |
+| The page | The picker shows Canvas Chat. The card is in column 1 with its second mark filled and seven empty. The status reads "GitHub's facts were read just now", there is no setup note, the strip says no activity yet, and the four metrics are 0. No console error or warning. |
+| The database | `workflow_projects` and `workflow_features` have one row each. The other 13 tables are as they were after the upgrade, and the ten tables of the owner's data are as they were before it. |
+
+This is the token at work on the owner's stack, and the first stage verified for Canvas Chat's own feature. Of the three stages Addendum F's metric names for this feature, one is verified: Define done and Build need the branch on GitHub. Specify needs the addendum on `main`. No hook is installed, so nothing is reported yet.
+
+**After the push**
+
+The owner then asked for the branch to be pushed and a pull request opened.
+
+| Step | Result |
+| --- | --- |
+| Before the push | The lines this branch adds were searched for the shapes of a token or a key: none. The untracked `KICKOFF-v1.6-workflow.md` is the owner's own file and was left out. |
+| `git push -u origin v1.6-workflow` | The branch is on GitHub at `23eb34c`, 11 commits ahead of `main`. |
+| `gh pr create --base main` | Pull request 1, open and ready for review. |
+| Refresh of the owner's board | 200 in 3.6 s, `github.status` `ok`, and the answer contains neither the token nor a key. The card moved from stage 1 to stage 6, with 1 waiting. |
+
+What the board says for `v1.6-workflow` after the refresh:
+
+| Stage | State | The sentence |
+| --- | --- | --- |
+| 1 Specify | not started | `docs/PRD.md` is on `main` with no line that starts with `## Addendum F`. |
+| 2 Prepare | **verified** | `CLAUDE.md` and `.github/workflows/ci.yml` are on `main`. |
+| 3 Define done | **verified** | The tests' first commit `444d3b5` came before the implementation's first commit `5b758d0`. |
+| 4 Build | **verified** | `v1.6-workflow` is 11 commits ahead of `main`, and pull request 1 from it is open. |
+| 5 Verify | not started | 2 of 2 checks are still running on `23eb34c`: `test` and `test`. |
+| 6 Review | waiting | Pull request 1 is open with no approving review. |
+| 7 Close loop | not started | No miss is logged for this feature. |
+| 8 Maintain | not started | The project names no upkeep workflow. |
+
+Each verified stage has a link to GitHub: the instruction file, the tests' first commit and the pull request. This meets the last open metric of Addendum F: Canvas Chat's own feature is verified for Prepare, Define done and Build, from facts on GitHub and with no hook installed.
+
+Still open after this read: the checks had not finished, so Verify was not seen to pass or fail. Review waits on the owner, and GitHub does not let a pull request's author approve it (known issue 2 of the final acceptance). Specify needs the addendum on `main`, which the merge brings. The two checks have the same name because CI runs for the push and for the pull request.

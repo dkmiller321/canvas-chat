@@ -357,3 +357,142 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 96. **[verify] A voice-over can be checked without ears.** Each clip was sent back through speech-to-text and compared word for word with the script, and the mixed track was measured for silences and loudness. Picture and voice were lined up by a black flash that the mix finds in the recording, because the recorder starts one to two seconds after the page opens, and not by the same amount each time.
     - *Kit change:* when a build includes recorded media, have the kit ask for a machine check of each part (words heard against the script, gaps, loudness, frames at known times) and say plainly that tone was not judged.
+
+### 2026-12-21 · v1.6 contract (Workflow tracker)
+
+97. **[contract] Reading the hook docs before writing the contract changed the design.** The plan was an HTTP hook pointed at the ingest endpoint. The reference says an HTTP hook posts the whole hook input, and for `Write` that includes the file's content, which the owner had ruled out. The hook became a command that runs a small reporter.
+   - *Kit change:* when a feature rests on another tool's format, the kickoff should say "read its current docs before the contract", not only "before the code". This kickoff did, and it paid off.
+
+98. **[contract] A provider's reference has a permissions block for each endpoint, and it disagreed with what I remembered.** GitHub lists no fine-grained personal access token for check runs, except on public repositories. A read-only token on a private repository would have shown Verify as empty for ever. Fifteen minutes with the docs found it; the fake would never have.
+   - *Kit change:* for a read-only integration, the contract step should list each endpoint with the token type and permission it needs, copied from the provider's docs with the date.
+
+99. **[contract] One of the owner's gates cannot be met by a solo owner.** "The pull request has an approving review" needs a second account, because GitHub does not let an author approve their own pull request. The addendum keeps the rule, shows the stage as waiting, and makes it the first open question.
+   - *Kit change:* when a gate depends on another service's rules, check that the person the kit is for can pass it.
+
+100. **[contract] "Current stage" had two honest readings.** A card can sit where the work has got to, or in the first stage whose gate has not passed. The second would have held this repository's own feature in Specify for the whole build. Writing the pure function's cases down before the contract showed the difference.
+   - *Kit change:* a kickoff that asks for a board should say what moves a card.
+
+101. **[contract] A stage with no outside service still has to survive the next stage's fake.** Stage 26 has no GitHub; stage 27 adds a fake that verifies stages. The stage 26 scenarios track a repository the fake does not know, so their states hold at every later stage. The same kind of find as #59 and #67, again made by reading each scenario against the stage table.
+   - *Kit change:* keep the kickoff's step "every scenario can pass at its own stage"; add "and still passes at every later one".
+
+### 2026-12-21 · v1.6 tracker engine (stage 26)
+
+102. **[workflow] "Review that stage's diff" needs a diff that holds still.** The reviewer takes ten minutes, and the build does not wait. Staging the stage's files gave it `git diff --cached` to read while the next stage's new files were written beside it; files of the stage itself were left alone until it reported.
+   - *Kit change:* the kickoff's review step should say how to freeze the diff (stage it, or review the commit), and that the next stage may start in new files meanwhile.
+
+103. **[verify] A fresh reviewer read the framework's source, and found what no scenario asked.** Next answers `OPTIONS` itself for any route file that does not name it, and it does so for a switched-off module too. The reviewer found it in `node_modules`; one `curl` on a switched-off server confirmed it. Every module has had it since v1.4.
+   - *Kit change:* the off-switch scenario should send one method the route does not name.
+
+104. **[workflow] The formatter is not in the stage's list of commands.** `pnpm format:check` is in the repository and in earlier verification tables, but not in CLAUDE.md's Workflow step 2. Run late, it re-laid 26 files, three of them specs that were already committed.
+   - *Kit change:* name every check a stage must pass in the one list the build follows.
+
+105. **[env] One dev server for a folder.** Next 16 refuses a second `next dev` in the same folder. The hand walk of a switched-off scenario has to stop the first server, which the walkthrough step does not say.
+   - *Kit change:* the MCP step should say which scenarios need a server of their own, and that it replaces the first.
+
+### 2026-12-21 · v1.6 GitHub facts (stage 27)
+
+106. **[verify] The one real call earned its place in fifteen requests.** The fake's histories were tidy: tests first, or code first. The real repository's tests and code began in one commit, so the obvious paths fail "tests before code", truthfully. It also showed a spec file fetched once for each feature, and that a read with no token spends a quarter of the hour's allowance.
+   - *Kit change:* keep the real call, and ask for it earlier: before the fake's scripts are final, so one script can copy the awkward real case.
+
+107. **[contract] A fake has no second page.** Every list in the scripted GitHub fits in one answer, so nothing in the suite could notice a client that read only the first 100 check runs and called the stage verified. The fresh reviewer found it by asking what happens at 101.
+   - *Kit change:* for an outside service that pages, section 9 should name one unit test for each list: an answer on a later page that changes the verdict.
+
+108. **[contract] A call ceiling written before the client meets the service's permissions.** "At most 8 calls for a feature" was written from the documentation. A fine-grained token is refused a commit's check runs on a private repository, and the fallback is a ninth call. The ceiling now holds for the common case and is one over for that token.
+   - *Kit change:* when the contract sets a call budget, make the real call first, with the kind of token the owner will use.
+
+109. **[verify] A race found by reading, closed by changing what is stored.** A request read its rows, a write emptied the keep, and the request then asked for facts with the old rows. No test could have met it by chance. The fix was not a lock: the keep now holds the question beside the answer.
+   - *Kit change:* in the reviewer's brief, ask by name for interleavings of a read and a write on anything that is kept.
+
+110. **[workflow] A reviewer given the build's decisions checks them, too.** The ten decisions went into the brief as intended behaviour. It came back with two of them set against the contract's own words (the first 100 reviews are the oldest; a link to a file that was never looked for). One was fixed and one recorded with its reason.
+   - *Kit change:* the review step should say: list the choices made where the contract was silent, and ask the reviewer to test each against the contract's wording.
+
+111. **[verify] A hand check for wiring that only a database can show.** That each of eight writes empties the keep is one line in each handler, and no unit test reaches it without a database. A forty-line script against the dev server counted GitHub calls before and after each write.
+   - *Kit change:* where a rule is "every write does X", name the scenario that walks every write, not three of them.
+
+### 2026-12-21 · v1.6 the page (stage 28)
+
+112. **[workflow] The index is one stage and the working tree is the next.** While a reviewer read the staged diff, the next stage was written as new files beside it. That held until one staged file needed the next stage's wiring. The stage was then committed from the index, and anything the review asked for in that file had to be made twice: in the staged copy and in the working copy.
+   - *Kit change:* where a kit asks for a review of each stage and for no waiting, say how the two meet: stage the stage, write the next one in new files, and leave a staged file alone until the review is in.
+
+113. **[verify] The walkthrough found what the suite could not ask.** All four scenarios passed on their first run. The hand walk then found the board a few pixels wider than a 1280-pixel window, a column header that read "1 Specify 1", and a heading order that skipped a level. None is an assertion in section 9, and each is a thing the owner would have seen in the first minute.
+   - *Kit change:* ask the walkthrough for three looks the specs do not take: the page at the width the owner uses, the page in the dark theme, and the order of its headings.
+
+114. **[contract] "Asking never calls GitHub" needed a second sentence, and the build wrote the wrong one.** The strip may not call GitHub. After a change made elsewhere nothing is kept, so the strip has no facts to give, and the contract did not say what the page shows then. The build chose to read the board once from the timer, and the reviewer set that against the contract's own words. It was taken out.
+   - *Kit change:* for every "this request never does X", the contract should also say what the caller shows when X was needed. And a choice made where the contract is silent should first be read against the sentences that are not.
+
+115. **[verify] An assertion on text decided the markup.** E2E-106 asserts that a row contains the API's sentence, backticks included. The page wanted code set as code, without the backticks. Both hold: the backticks are in the text and hidden from the eye. A "contains this sentence" assertion binds the markup, and that is better known before the design than after it.
+   - *Kit change:* when a scenario compares a page's text with an API's sentence, say whether marks of formatting belong to the comparison.
+
+116. **[verify] The reviewer scripted the app's own server.** It bundled the staged components and answered their requests itself: a 200 that was not JSON, a 404, a request that hangs. One bad answer stopped the page's timer for good. The suite's server never answers badly, so no scenario could have shown it.
+   - *Kit change:* for a page that polls, section 9 should list unit tests for its reads: an answer that is not the expected one, no answer, and one that never comes.
+
+### 2026-12-21 · v1.6 misses, metrics and setup (stage 29)
+
+117. **[build] The page drifted from the page section of its own addendum.** The addendum puts the form that adds a feature in Setup. The build opened it above the board, where it read well, and all four scenarios passed: they find the form by its test ids, wherever it is. It was found by reading the page section against the page, line by line, before the review.
+   - *Kit change:* the workflow for a stage that builds a page should have a step before the review: read the PRD's page section against the page as built, one numbered part at a time. A scenario cannot see where a thing is.
+
+118. **[build] A program that may never fail hides its own bugs.** The reporter exits 0 whatever happens, and prints nothing, so that it cannot fail a tool call. A draft of it passed a fraction of a millisecond to `AbortSignal.timeout`, which throws; the catch-all swallowed it and the reporter sent nothing, quietly. It was found by running a copy with the error printed.
+   - *Kit change:* when the contract says "never fails", it should also name a way to see why nothing happened (a variable that makes it print), or list a unit test that the program does send in the plain case. This build has the second.
+
+119. **[verify] A field's hint inside its label becomes its name.** The form's hints were inside each `<label>`, so the key's name for a screen reader was the label and two sentences. Nothing failed. A hand walk that looked for the field named "Name" typed into the key, because the key's hint has the word "names" in it, and the walk timed out.
+   - *Kit change:* section 9's accessibility line for a form should say that a field's name is its label alone, and one scenario should find a field by its exact name.
+
+120. **[verify] A test read the clock before the thing it timed.** A unit test of the fake GitHub asked "is the upkeep run 2 days old?" with `Date.now()` read before the fake dated the run. A millisecond between the two made it 1.99 days, and the test failed once, in one full run of 949 tests, three stages after it was written.
+   - *Kit change:* a rule for the kit's test notes: when a test compares a time with now, the thing under test runs first and the clock is read after, or the clock is passed in.
+
+121. **[contract] "A shell command that runs tests" was specified by examples of one kind.** Section 9.6 says the test commands of the common runners are stage 5 and other commands are not. The build tested eighteen commands that run tests and eight plain ones that do not. The reviewer tried text that only looks like a run: a commit message with "pnpm test passes" in it, a here-document, `vitest --version`, Gradle with `-x test`. All reported Verify. It also found twenty-eight real runs that reported nothing (`pnpm vitest run`, `pnpm -r test`, `env CI=1 pnpm test`, `pnpm.cmd test`).
+   - *Kit change:* when the contract asks a program to recognise a kind of input, section 9.6 should name three lists: what must count, what must not, and what looks like it and must not (quoted, inside a message, asking for the version).
+
+122. **[verify] The review's worst finding was outside the diff.** Stage 29's page reads the board again after each write. That reached a line of stage 27's keep which dropped a read under way, so two reads of GitHub ran for one project. Stage 27's own review could not see it: nothing wrote during a read then.
+   - *Kit change:* the brief for a stage's reviewer should say that code from earlier stages is in scope wherever this stage calls it in a new way, and ask for those calls by name.
+
+123. **[contract] Two words for two folders.** W19 says "the file's path inside the repository", and section 9.6 says "a file outside the project". The build took the project's folder, the one Claude Code was started in. Started below the repository's top, every path was wrong or missing.
+   - *Kit change:* where a contract speaks of a path, it should say which folder the path is counted from, and what happens when the tool is started in a folder below it.
+
+124. **[build] A test of a program with a time limit started fifty of them at once.** The reporter stops itself after 1.5 seconds. A unit test ran 52 reporters together; the slowest ran out of time before it had posted, and the test failed on its own load. It was also the reviewer's sixth finding, made by accident.
+   - *Kit change:* a note for the kit's test rules: programs with a time limit are run a few at a time in tests, and the number is written down.
+
+125. **[verify] A reviewer's "not checked, a guess" is the builder's next probe.** The reviewer guessed that Node 18 may take `localhost` for `::1` while the app listens on `127.0.0.1`, and could not check it without Node 18. One flag on Node 22 (`--no-network-family-autoselection`) showed it in a minute: connection refused. The owner's own container listens on `127.0.0.1`, so every event from a page opened at `localhost` could have been dropped in silence.
+   - *Kit change:* the workflow should say that each line under a review's "not checked" is either probed or recorded as a known risk, by name. None is left as it is.
+
+### 2026-12-21 · v1.6 final acceptance
+
+126. **[verify] A model named in a settings file can be gone by the next version.** The smoke run failed at its first test because OpenRouter no longer serves the one model `.env` allows. Nothing in the build had touched the chat. It cost a failed run and a search to find out, and one free request to the provider's public list of models would have said so first.
+   - *Kit change:* final acceptance should check, before the paid smoke run and for free, that every model the settings allow is in the provider's list, and report a missing one as a matter of the settings, apart from the build.
+
+127. **[verify] Smoke tests that only read should not wait behind one that spends.** The smoke tests run in order and stop at the first failure. The two that cost nothing and need no model (the real key's usage, a real repository's board) were hidden by a failed chat and had to be run by name.
+   - *Kit change:* the template for smoke tests should put the read-only ones first, or outside the series, so a failure of the model does not hide them.
+
+128. **[verify] The kit should say who may choose a stand-in model.** With the owner's model gone, five siblings from the same maker would have run the smoke tests for well under a cent. The list of allowed models is how the owner limits what their key pays for, so the builder did not choose one. It is the right default and it leaves five tests not run.
+   - *Kit change:* CLAUDE.md should say it in a line: the builder never bills a model the settings do not allow; the owner may name a fallback model for smoke runs in the settings.
+
+129. **[verify] A hand walk reads what a person can see, and a spec may read more.** A table row inside a closed disclosure has text for the spec (`toContainText` reads the element's text) and none for the walk (`innerText` is empty until it is opened). The walk first recorded a mismatch that was its own.
+   - *Kit change:* the walkthrough step should say: when a walk and a passing spec disagree, find out which of the two a person would agree with before calling it a fault. Here the page was right, and the walk had to open the table.
+
+130. **[verify] The browser tool of the walk cannot write a file.** E2E-112 says to save the script shown on the page and run it. The walk could read the text and could not save it, so it ran a file made from the source and showed the two are the same by their SHA-256.
+   - *Kit change:* a scenario that needs something taken from the page onto the disk should say how a hand walk may prove it is the same thing, for instance by a hash.
+
+### 2026-12-22 · v1.6 smoke run with a stand-in model
+
+131. **[verify] A pass that comes back fast needs a look at what answered.** Seven smoke tests passed in 50 seconds, each real-model test in 1.7 to 3.3 seconds, which is how the mock model behaves. The pass marks could not tell the two apart. The database could: the conversation's model, the tool call behind each artifact, and the token counts and cost of the eval results.
+   - *Kit change:* the smoke step should end by reading back, from the database, which model answered and how many tokens it used, and write that next to the pass count.
+
+132. **[verify] One run with another model needs no edit to the settings file.** The owner approved a stand-in for one run. Passing the three model settings in the environment of the command was enough, because neither dotenv nor Next replaces a variable that is already set. dotenv's line "injected env (8)", for a file of 13 names, showed the five passed in were kept, and the conversation stored the stand-in's name. The settings file was read before and after and is the same.
+   - *Kit change:* CLAUDE.md's smoke step should give the one-run form (`ALLOWED_MODELS=… DEFAULT_MODEL=… TASK_MODEL=… pnpm test:e2e --grep @smoke`) for an owner who names a fallback, and say that `.env` is not edited for it.
+
+### 2026-12-22 · v1.6 on the owner's stack
+
+133. **[verify] Proving that a destructive test route is off by calling it bets the owner's data.** The v1.5 upgrade called the reset route on the owner's stack and read its 404. Had the mock setting been on, the proof would have emptied every table. This time the setting was read in the container and a test route that only reads was asked.
+   - *Kit change:* the steps for a real stack should name a read-only test route for this proof, and say that the reset route is never called outside a throwaway database.
+
+134. **[verify] A number about a migration, written without counting.** The final acceptance said the migration creates five indexes. It creates four. The upgrade counted the statements in the file and the indexes in the database, and they agree.
+   - *Kit change:* the reminder before an upgrade should be made by counting the statements of each pending file (`grep -c`), not written from memory of the schema.
+
+135. **[build] What git ignores, Docker is still sent.** `.backups/` is ignored by git through the local exclude file, and it is not in `.dockerignore`, so each build copies the owner's database dumps into the build stage. They do not reach the image that runs, which was checked, and they stay in the build cache.
+   - *Kit change:* the kit's `.dockerignore` should name the backup folder from the start, and the upgrade step should look for dumps in the running image.
+
+136. **[contract] A test that a secret is absent prints the secret when it fails.** `expect(text).not.toContain(token)` reports the text it expected not to find. A failure would have put the owner's token in the run's log.
+   - *Kit change:* the template for such a test should assert on a true or false value (`expect(text.includes(token)).toBe(false)`), and a run with a real secret should write its log to a file that is read back with the secret replaced.
+
+137. **[verify] Comparing counts would have passed a changed row.** The agreed check after an upgrade was the number of rows in each table. A hash of each table's rows costs one more query and also shows that no row changed. Here both agree.
+   - *Kit change:* the upgrade step should compare a hash of each table's rows as well as the counts, and say that a table the app writes at start will differ.
