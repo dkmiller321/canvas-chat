@@ -1376,7 +1376,7 @@ The engine scenarios of stages 26 and 27 have no page of their own, so they were
 
 **Skipped tests**
 
-- **SMOKE-1 failed and SMOKE-2 to SMOKE-5 did not run**, for the reason above. Once `.env` names a model that exists: `RUN_SMOKE=1 pnpm test:e2e --grep @smoke`, with `DATABASE_URL` pointing at a throwaway database.
+- **SMOKE-1 failed and SMOKE-2 to SMOKE-5 did not run**, for the reason above. Once `.env` names a model that exists: `RUN_SMOKE=1 pnpm test:e2e --grep @smoke`, with `DATABASE_URL` pointing at a throwaway database. (Added 2026-12-22: the owner had them run once with a stand-in model, and they pass. See the next section.)
 - **SMOKE-6 (one real clip).** Unchanged from v1.4: it spends real money, so it waits for the owner's say-so (`RUN_SMOKE=1 RUN_VIDEO_SMOKE=1 pnpm test:e2e --grep SMOKE-6`).
 - **SMOKE-8's branch for a token.** No `GITHUB_TOKEN` is set, so the test took its other branch: `github.status` is `setup`, nothing is verified, and GitHub is not called.
 
@@ -1394,3 +1394,31 @@ The engine scenarios of stages 26 and 27 have no page of their own, so they were
 10. The known issues of v1.5 are unchanged.
 
 **To use v1.6 on the owner's stack.** The owner's database has had migrations `0000` to `0003` (read from its migration table; nothing was changed). It has not had **`0004_workflow_tracker`**, which creates four tables (`workflow_projects`, `workflow_features`, `workflow_events`, `workflow_misses`), their foreign keys and five indexes, and alters no existing table. Dump the database first (`pg_dump -Fc` into `.backups/`), count the rows of every table, then `PORT=3300 docker compose up -d --build` and compare the counts. This was not run on the owner's stack.
+
+## v1.6 smoke run with a stand-in model (2026-12-22)
+
+The owner read the final report and asked for the five smoke tests that had not run, with `inclusionai/ling-3.0-flash` standing in for the model that is gone, for this run only. `.env` was not edited: the three model settings were passed in the environment of the one command, and `.env` was read again after the run and still names `inclusionai/ling-3.0-flash-vl` three times.
+
+| Step | Result |
+| --- | --- |
+| OpenRouter's public list of models (free, no key sent) | 489 models. `inclusionai/ling-3.0-flash` is listed at $0.021 and $0.063 per million tokens, takes tool calls and reads text only. `inclusionai/ling-3.0-flash-vl` is still not listed. |
+| `RUN_SMOKE=1 ALLOWED_MODELS=inclusionai/ling-3.0-flash DEFAULT_MODEL=… TASK_MODEL=… pnpm test:e2e --grep @smoke` (dev server, real model and real account, a new throwaway Postgres on port 5439) | **7 passed, 1 skipped** (50.0 s). SMOKE-1 to SMOKE-5, SMOKE-7 and SMOKE-8 passed. SMOKE-6 was skipped, as before. |
+
+The real-model tests came back in 1.7 to 3.3 seconds each, fast enough to look like the mock model, so what the run stored was read from the throwaway database before the result was written down:
+
+- The conversation's model is `inclusionai/ling-3.0-flash` and its title is "Pong". The mock model's folder has no script that contains "pong", "Smoke Test" or "Changed Heading".
+- Each of the four assistant messages has a reasoning part with OpenRouter's metadata. Three of them have a tool call: `create_document`, `edit_document` and `create_diagram`.
+- SMOKE-2 and SMOKE-3: the document "Smoke Test" has 2 versions.
+- SMOKE-4: the diagram "Simple Flowchart" has 1 version.
+- SMOKE-5: the eval run is `done` for `inclusionai/ling-3.0-flash` on the `title` group: 4 results, all `pass`, 316 tokens in and 32 out, $0.0000087 in total, 0.9 to 1.7 s each.
+- dotenv reported 8 of the 13 names of `.env` injected, so the five passed in the environment (the three model settings, `RUN_SMOKE` and `DATABASE_URL`) were kept.
+- The run's log has no line with "error" in it.
+
+What this run does not show:
+
+- **The cost of the four chat turns was not measured.** The database prices eval results only. At the listed prices the whole run should be a small fraction of a cent; that is an estimate.
+- **The owner's settings are as they were.** `.env` still allows only the model that is gone, so known issue 9 of the final acceptance stands: the smoke run fails again without the three settings, and chat on the owner's stack most likely fails until `.env` names a model that exists.
+- **SMOKE-6** (one real clip) and **SMOKE-8's branch for a token** are as before: not run.
+- **Images.** The stand-in reads text only, by OpenRouter's list. Whether the model `.env` names read images too (its name ends in `-vl`) could not be checked, since it is not listed. No smoke test sends an image.
+
+The throwaway Postgres of 2026-12-21 no longer existed, so a new one was started from the local `postgres:16-alpine` image and stopped after the run. The owner's containers were not touched.

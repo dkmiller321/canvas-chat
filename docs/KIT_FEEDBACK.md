@@ -471,3 +471,11 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 130. **[verify] The browser tool of the walk cannot write a file.** E2E-112 says to save the script shown on the page and run it. The walk could read the text and could not save it, so it ran a file made from the source and showed the two are the same by their SHA-256.
    - *Kit change:* a scenario that needs something taken from the page onto the disk should say how a hand walk may prove it is the same thing, for instance by a hash.
+
+### 2026-12-22 · v1.6 smoke run with a stand-in model
+
+131. **[verify] A pass that comes back fast needs a look at what answered.** Seven smoke tests passed in 50 seconds, each real-model test in 1.7 to 3.3 seconds, which is how the mock model behaves. The pass marks could not tell the two apart. The database could: the conversation's model, the tool call behind each artifact, and the token counts and cost of the eval results.
+   - *Kit change:* the smoke step should end by reading back, from the database, which model answered and how many tokens it used, and write that next to the pass count.
+
+132. **[verify] One run with another model needs no edit to the settings file.** The owner approved a stand-in for one run. Passing the three model settings in the environment of the command was enough, because neither dotenv nor Next replaces a variable that is already set. dotenv's line "injected env (8)", for a file of 13 names, showed the five passed in were kept, and the conversation stored the stand-in's name. The settings file was read before and after and is the same.
+   - *Kit change:* CLAUDE.md's smoke step should give the one-run form (`ALLOWED_MODELS=… DEFAULT_MODEL=… TASK_MODEL=… pnpm test:e2e --grep @smoke`) for an owner who names a fallback, and say that `.env` is not edited for it.

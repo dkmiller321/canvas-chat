@@ -309,3 +309,7 @@ The owner accepted Addendum F in advance and asked for the open questions to be 
 176. **Hooks were not installed in this repository.** Registering Canvas Chat as the first tracked project means adding a hook to `.claude/settings.json`, which then runs on every tool call of every later session here. That is a standing change to the owner's own tooling, so it is given as steps in the final report and left for the owner to make. The reporter and the snippet were proved from a separate Git folder (E2E-112).
 
 177. **The order of the smoke tests is left as it is.** They run in order and stop at the first failure, so a failed chat hid the two tests that only read. Moving those two first, or taking them out of the series, changes `e2e/smoke.spec.ts` and §9 of the test contract. It is proposed in the feedback log and not done here.
+
+## 2026-12-22 — v1.6 smoke run with a stand-in model
+
+178. **A stand-in model for one smoke run, on the owner's word.** Decision 175 left SMOKE-1 to SMOKE-5 waiting for the owner to name a model. The owner then asked for them to be run with `inclusionai/ling-3.0-flash`, for that run only. The three model settings were passed in the environment of the one command. `.env` was not edited and still names the model that is gone. Decision 175 stands for every other run: the builder does not choose a model the settings do not allow.
