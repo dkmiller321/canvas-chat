@@ -1,3 +1,4 @@
+import { SquareKanban } from "lucide-react";
 import type { Module } from "@/modules/types";
 import { workflow } from "./gate";
 
@@ -8,7 +9,8 @@ import { workflow } from "./gate";
 export const workflowModule: Module = {
   id: workflow.id,
   name: "Workflow",
-  routes: ["/api/workflow", "/api/test/workflow"],
+  routes: ["/workflow", "/api/workflow", "/api/test/workflow"],
+  page: { href: "/workflow", icon: SquareKanban },
   // Only this module's four tables are emptied. What is kept of GitHub's answers goes too, and the fake starts over.
   reset: async () => {
     const [{ clearWorkflow }, { facts }, { resetMock }] = await Promise.all([

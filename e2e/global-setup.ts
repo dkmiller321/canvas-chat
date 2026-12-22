@@ -39,6 +39,7 @@ export default async function globalSetup(config: FullConfig) {
   await warm("/api/video/clips/00000000-0000-0000-0000-000000000000/video");
   await warm("/api/video/models");
   await warm("/api/test/video/clips/00000000-0000-0000-0000-000000000000");
+  await warm("/workflow");
   await warm("/api/workflow/projects");
   await warm("/api/workflow/projects", { method: "POST", body: "{}" });
   await warm("/api/workflow/projects/00000000-0000-0000-0000-000000000000", { method: "PATCH", body: "{}" });

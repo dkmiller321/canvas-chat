@@ -16,6 +16,7 @@ import { readEvent } from "./events";
 import { GITHUB_SCRIPTS, pickScript, scriptRequest } from "./github/mock";
 import type { Facts, Subject } from "./keep";
 import * as store from "./store";
+import type { Board, ProjectSettings } from "./types";
 
 /**
  * What each Workflow route answers (docs/E2E_TESTS.md §9.2). The route files only pass
@@ -175,27 +176,59 @@ const subjectOf = ({ project, features, misses }: Rows): Subject => ({
   missPulls: misses.flatMap((miss) => (miss.pr === null ? [] : [miss.pr])),
 });
 
-const boardOf = (rows: Rows, github: Facts): Answer => ({
-  status: 200,
-  body: buildBoard({ ...rows, github, upkeepMaxAgeDays: env().upkeepMaxAgeDays, now: new Date() }),
-});
+const built = (rows: Rows, github: Facts): Board =>
+  buildBoard({ ...rows, github, upkeepMaxAgeDays: env().upkeepMaxAgeDays, now: new Date() });
+
+const boardOf = (rows: Rows, github: Facts): Answer => ({ status: 200, body: built(rows, github) });
+
+/**
+ * The rows with the project's events as they are now. GitHub can take seconds to answer,
+ * and an event that arrived meanwhile belongs on the board its facts are shown with:
+ * without this, Refresh answered with a strip older than the one already on the page.
+ */
+async function withEventsOfNow(rows: Rows): Promise<Rows> {
+  const [groups, recent] = await Promise.all([
+    store.eventGroups(rows.project.id),
+    store.recentEvents(rows.project.id, RECENT_EVENTS),
+  ]);
+  return { ...rows, groups, recent };
+}
 
 /** The board. It reads GitHub's facts when what is kept is over 60 seconds old (W12). */
 export async function board(rawProjectId: string): Promise<Answer> {
   const rows = await rowsOf(rawProjectId);
-  return rows ? boardOf(rows, await facts().current(subjectOf(rows))) : NOT_FOUND;
+  if (!rows) return NOT_FOUND;
+  const github = await facts().current(subjectOf(rows));
+  return boardOf(await withEventsOfNow(rows), github);
 }
 
 /** The board after a new read of GitHub's facts, whatever is kept. */
 export async function refresh(rawProjectId: string): Promise<Answer> {
   const rows = await rowsOf(rawProjectId);
-  return rows ? boardOf(rows, await facts().refresh(subjectOf(rows))) : NOT_FOUND;
+  if (!rows) return NOT_FOUND;
+  const github = await facts().refresh(subjectOf(rows));
+  return boardOf(await withEventsOfNow(rows), github);
 }
 
 /** The board from whatever is kept. The strip asks this every few seconds, so it never calls GitHub (W15). */
 export async function live(rawProjectId: string): Promise<Answer> {
   const rows = await rowsOf(rawProjectId);
   return rows ? boardOf(rows, facts().kept(subjectOf(rows))) : NOT_FOUND;
+}
+
+/**
+ * What the page opens with (W1): the tracked projects, and the board of the one asked for
+ * by key, or else of the first. GitHub is read as for the board's own address.
+ */
+export async function openPage(key: string | undefined): Promise<{ projects: ProjectSettings[]; board: Board | null }> {
+  const projects = await store.listProjects();
+  const project = projects.find((one) => one.key === key) ?? projects[0];
+  const rows = project ? await rowsOf(project.id) : null;
+  // Removed since it was listed: list again, so the projects that are left do not hide behind "no project".
+  if (project && !rows) return openPage(undefined);
+  if (!rows) return { projects, board: null };
+  const github = await facts().current(subjectOf(rows));
+  return { projects, board: built(await withEventsOfNow(rows), github) };
 }
 
 /** Test-only: pick the fake GitHub's script and empty what is kept, so the next read shows it. */

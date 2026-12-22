@@ -408,3 +408,20 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 111. **[verify] A hand check for wiring that only a database can show.** That each of eight writes empties the keep is one line in each handler, and no unit test reaches it without a database. A forty-line script against the dev server counted GitHub calls before and after each write.
    - *Kit change:* where a rule is "every write does X", name the scenario that walks every write, not three of them.
+
+### 2026-12-21 · v1.6 the page (stage 28)
+
+112. **[workflow] The index is one stage and the working tree is the next.** While a reviewer read the staged diff, the next stage was written as new files beside it. That held until one staged file needed the next stage's wiring. The stage was then committed from the index, and anything the review asked for in that file had to be made twice: in the staged copy and in the working copy.
+   - *Kit change:* where a kit asks for a review of each stage and for no waiting, say how the two meet: stage the stage, write the next one in new files, and leave a staged file alone until the review is in.
+
+113. **[verify] The walkthrough found what the suite could not ask.** All four scenarios passed on their first run. The hand walk then found the board a few pixels wider than a 1280-pixel window, a column header that read "1 Specify 1", and a heading order that skipped a level. None is an assertion in section 9, and each is a thing the owner would have seen in the first minute.
+   - *Kit change:* ask the walkthrough for three looks the specs do not take: the page at the width the owner uses, the page in the dark theme, and the order of its headings.
+
+114. **[contract] "Asking never calls GitHub" needed a second sentence, and the build wrote the wrong one.** The strip may not call GitHub. After a change made elsewhere nothing is kept, so the strip has no facts to give, and the contract did not say what the page shows then. The build chose to read the board once from the timer, and the reviewer set that against the contract's own words. It was taken out.
+   - *Kit change:* for every "this request never does X", the contract should also say what the caller shows when X was needed. And a choice made where the contract is silent should first be read against the sentences that are not.
+
+115. **[verify] An assertion on text decided the markup.** E2E-106 asserts that a row contains the API's sentence, backticks included. The page wanted code set as code, without the backticks. Both hold: the backticks are in the text and hidden from the eye. A "contains this sentence" assertion binds the markup, and that is better known before the design than after it.
+   - *Kit change:* when a scenario compares a page's text with an API's sentence, say whether marks of formatting belong to the comparison.
+
+116. **[verify] The reviewer scripted the app's own server.** It bundled the staged components and answered their requests itself: a 200 that was not JSON, a 404, a request that hangs. One bad answer stopped the page's timer for good. The suite's server never answers badly, so no scenario could have shown it.
+   - *Kit change:* for a page that polls, section 9 should list unit tests for its reads: an answer that is not the expected one, no answer, and one that never comes.

@@ -1151,3 +1151,71 @@ The run of stages 0 to 27 was made before the review's fixes. The fixes are in t
 - The real repository failed stage 3 for the obvious paths. Its tests and its code arrived in one commit at stage 0, and "tests before code" is only true file by file. The fake's histories had all been tidy.
 - GitHub answers check runs to a fine-grained token only on a public repository. The workflow runs of the same commit are the fallback, and their names differ from the check runs' names.
 - The reviewer's most serious finding was a page boundary: 100 of 100 passed, with the failure on page 2. Every list the client reads is now read to its end or not judged.
+
+## Stage 28 — The page (2026-12-21)
+
+**Built.** The Workflow page at `/workflow`, behind the module's gate, with its link in the sidebar (`workflow-link`). The server opens the page with the board already read (`openPage` in `service.ts`), for the project named in `?project=` or the first one. The page then shows, in the order Addendum F gives: the live strip (`live-strip.tsx`), GitHub's state with Refresh, the setup note or the failed read's sentence (`github-status.tsx`), the board of eight columns with a card for each feature and a mark for each gate (`board-view.tsx`, `gate-mark.tsx`), and an opened card's eight stages with their sentences and evidence links (`feature-detail.tsx`). While the page is visible it asks `…/live` every 3 seconds and stops while it is hidden; that question never calls GitHub. The project picker opens another project's board. With no project the page says so (`workflow-empty`); the form that adds one comes at stage 29. Which answer is shown when the strip's and Refresh's cross is one small function with its own unit tests (`components/reads.ts`), and the page's reads of its own API never throw (`components/api.ts`).
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 937 passed in 62 files before the review, with the stage 29 reporter and its 12 tests in the working tree. After the review's fixes: 937 passed in 63 files for this stage's files alone (12 of them new: the page's reads and the rule for which answer is shown), and 949 in 64 files in the working tree |
+| `pnpm test:e2e --grep "@stage28"` (fresh dev server, throwaway Postgres) | 4 passed, first run (55.1 s) |
+| `pnpm test:e2e --grep-invert "@stage29\|@smoke\|@modules-off"` (stages 0 to 28, throwaway Postgres) | 105 passed (6.4 min) |
+| `MODULES_OFF=1 pnpm test:e2e` (E2E-68, E2E-91 and E2E-100) | 3 passed (32.0 s) |
+| `pnpm test:e2e --grep "@stage2[678]"`, after the walkthrough's three fixes | 11 passed (1.0 min) |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off"` (stages 0 to 29, before the review's fixes) | 109 passed (6.7 min) |
+| `pnpm test:e2e --grep "@stage2[6789]"`, after the review's fixes | 15 passed (1.1 min) |
+| The staged files of this stage, exported to a folder of their own after the review's fixes: `tsc --noEmit`, `prettier --check src e2e`, `vitest run` | clean, clean, 937 passed in 63 files |
+
+The review's fixes were made with stage 29 already in the working tree, so the scenarios were run again there, with stage 29's four beside them; the staged files were checked alone by the last row. No assertion of a spec was edited in this stage. `e2e/global-setup.ts` gained one line, which opens `/workflow` once before the suite so the first scenario does not wait for the page to compile.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, `MOCK_LLM=1`, throwaway Postgres, a 1280 by 900 window):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-105 the page and the board | pass | `/api/modules` lists `workflow` with the page `/workflow`. The sidebar link opens it, with one `h1`, "Workflow". With no project: `workflow-empty` and no board. With `alpha`, `beta`, `gamma` and `delta`: eight columns in order with 1, 0, 0, 0, 0, 2, 0 and 1 cards; `delta` in column 1, `beta` and `gamma` in 6, `alpha` in 8. `beta`'s gates read verified five times, waiting, not started, verified, and its card says 1 waiting; `gamma`'s says 3 failed. GitHub's state is `ok`, "GitHub's facts were read just now.", with a read time 0.4 s old and no note or error. The document does not scroll. With a second project the picker lists `tracked` and `elsewhere`; choosing `elsewhere` gives `?project=elsewhere`, no cards and the error `not_found`: "GitHub has no repository mock/elsewhere that the token can read…" |
+| E2E-106 an opened card | pass | `beta`'s panel links to pull request 2, "Pull request 2, open". Its eight rows carry the same states as the card's gates. Row 6 says "Waiting on you"; row 4 holds "stage 4: beta build". Each evidence link is the address §9.2 gives and opens in a new tab with `rel="noopener noreferrer"`. Every row's text contains the API's sentence, backticks included. After `moved-on` and Refresh: row 6 is verified, nothing is waiting, and the button is enabled again. `gamma` was opened from the keyboard (focus, then Enter; `aria-expanded` true): row 3 is failed with its sentence, and row 1 has no evidence link. |
+| E2E-107 without a token, and a failed read | pass | With `no-token`: the setup note names `GITHUB_TOKEN`, links to GitHub's token page and says "read-only"; the state is `setup`, there is no error and no read time; `alpha` is all not started; `delta` is in column 4 with gate 4 reported; the fake was asked nothing. With `token-rejected` and Refresh: the error `token_rejected` in an element with `role="alert"`, the note gone, the gate still reported, the button enabled, one call. A reload shows the same error with no further call. With `default` and Refresh: no error, and `alpha`'s gate 1 is verified. |
+| E2E-108 the live strip | pass | The strip starts not active, "No activity yet", with no `aria-live` and no `role`. An event posted from outside the page showed in 3.4 s: active, the tool `Edit`, stage 4, "Edit src/delta/a.ts Build, for delta"; `delta`'s gate 4 became reported and its card moved to column 4, with no reload. Three events list newest first: `Bash` 5, `Write` 3, `Edit` 4. Two more answers to the strip's question added no call to GitHub. With the page hidden for 7 seconds it asked nothing and the strip did not change; shown again, it asked at once and the strip showed `src/delta/b.ts`. |
+
+**Looked at, beyond the scenarios.** Screenshots in the light and the dark theme, at 1280 pixels and at 820. Three things were changed after looking:
+
+| Seen | Changed |
+| --- | --- |
+| The board was a few pixels wider than a 1280-pixel window, so it scrolled sideways inside its frame | A column's least width went from 7.5rem to 7.25rem; the board now fits |
+| A column header read "1 Specify 1": the stage's number and the count of its cards | The count is in a pill at the header's far end |
+| The headings went from `h1` to `h3` | The board has an `h2` that names the project, its repository and its default branch |
+
+At 820 pixels the board scrolls inside itself and the page does not scroll sideways.
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (17 files), Addendum F, §9 and nine decisions the build had made, and asked for correctness only. It read the staged files, and it also bundled the staged components and ran them in headless Chromium under React's strict mode with every request answered in-process, so it could make the app's own server fail in ways the suite cannot. It reported nothing that breaks a selector, leaks the token or fails on the paths E2E-105 to E2E-108 walk. Its findings were in the page's timer and its failure paths:
+
+| Finding | What was done |
+| --- | --- |
+| With nothing kept, the page's timer asked for the board, which read GitHub. That is against W12 and W15, and the strip waited as long as that read took | Fixed: the timer never asks for the board. With nothing kept the page shows what the hooks report and says Refresh reads GitHub again (DECISIONS #146) |
+| A 200 answer that was not JSON stopped the timer for good, or left Refresh disabled for good. The page's requests had no time limit | Fixed: the page's reads never throw, and each has a limit (8 seconds for the strip's, 2 minutes for a read). Seven unit tests hold it |
+| Refresh's answer could show an older strip than the one on the page, because the server read the events before it waited for GitHub | Fixed on the server: a board is built with the events as they are once GitHub has answered. And while Refresh is under way the strip's answers move the strip only (DECISIONS #147) |
+| A 404 for a project that was removed elsewhere was reported as "the server did not answer", and the alert stayed after its cause had gone | Fixed: a removed project gets its own sentence and a link, and the timer stops. The other alert now says what stays true until a read succeeds (DECISIONS #153) |
+| Closing the opened card from the keyboard left the focus nowhere. A closed card and the closed list of events named, with `aria-controls`, an element that was not in the page | Fixed: Close puts the focus back on the card, and `aria-controls` is set only while the thing it names is there |
+| A project removed between listing the projects and reading one showed "No project is tracked yet" although others were left | Fixed: the page lists again (DECISIONS #154) |
+| "Quiet since" shows the event's own time, while "Active" goes by when it arrived | Recorded, not changed: the API gives an event one time (DECISIONS #151) |
+| The build's decision to read the board once from the timer "needs the owner's yes" | Not asked for: the decision was withdrawn, and the page now does what the addendum says |
+
+**Walked again after the review's fixes** (the same server and window):
+
+| Check | Observed |
+| --- | --- |
+| A miss added through the API while the page was open | Within 3 seconds the line read "GitHub's facts have not been read since this project changed or the app started…", and every mark showed only what the hooks report. In the next 7 seconds the page asked the strip's question 3 times and the board's none, and the fake GitHub's count stayed at 24. Refresh brought the marks back (49 calls) |
+| The strip's question answered once with a 200 that was a web page | 4 questions in 10.5 seconds, and no error in the page |
+| Refresh answered with a 200 that was a web page | The alert "The app's server gave no board just now…", the button enabled again. The alert stayed through the next answers to the strip and went after a Refresh that worked |
+| Refresh held back for 7 seconds, and an event posted during it | The button was disabled meanwhile. The strip showed the new event 3.1 seconds in, while Refresh was still reading, and did not go back to the older one afterwards |
+| Close on the opened card, from the keyboard | The focus was on the card again. A closed card has no `aria-controls`, an open one names the panel |
+| The project removed through the API while the page was open | "Tracked is no longer tracked here, so this board will not change." with a link; no further question was asked in 7 seconds, and the link opened the page with its form |
+
+**Surprises.**
+- All four scenarios passed on their first run, and the review still found a path where the page's own timer had GitHub read. E2E-108 asserts that the strip adds no call, with facts kept; nothing asked what the page does with none kept.
+- The reviewer found the timer's dead end (one bad answer, and it never asks again) by running the components against a server it scripted itself. The suite's server never answers badly.
