@@ -46,9 +46,9 @@ export function factsKeeper(options: { source: () => GitHubSource; now?: () => D
   const keepMs = options.keepMs ?? KEEP_MS;
   // Each with the subject it was made for, as text.
   const kept = new Map<string, { read: Read; subject: string }>();
-  const inFlight = new Map<string, { reading: Promise<Read>; subject: string }>();
-  // Counts the times a project's keep was emptied, so a read that was already under way is not kept afterwards.
+  // Counts the times a project's keep was emptied. A read that was under way then is neither kept nor joined afterwards.
   const emptied = new Map<string, number>();
+  const inFlight = new Map<string, { reading: Promise<Read>; subject: string; emptied: number }>();
 
   async function read(source: GitHubSource, { project, features, missPulls }: Subject): Promise<Read> {
     try {
@@ -64,14 +64,15 @@ export function factsKeeper(options: { source: () => GitHubSource; now?: () => D
   function start(source: GitHubSource, subject: Subject): Promise<Read> {
     const id = subject.project.id;
     const asked = subjectText(subject);
+    const generation = emptied.get(id) ?? 0;
     const running = inFlight.get(id);
     if (running) {
-      if (running.subject === asked) return running.reading;
-      // A read for the project as it was before a change. One read is in flight at a time, so this one waits its turn.
+      if (running.subject === asked && running.emptied === generation) return running.reading;
+      // A read for the project as it was before a change, or from before the keep was emptied.
+      // One read is in flight for a project at a time, so this one waits its turn.
       const next = () => start(source, subject);
       return running.reading.then(next, next);
     }
-    const generation = emptied.get(id) ?? 0;
     const reading = read(source, subject).then((result) => {
       if ((emptied.get(id) ?? 0) === generation) kept.set(id, { read: result, subject: asked });
       return result;
@@ -79,7 +80,7 @@ export function factsKeeper(options: { source: () => GitHubSource; now?: () => D
     const settled = reading.finally(() => {
       if (inFlight.get(id)?.reading === settled) inFlight.delete(id);
     });
-    inFlight.set(id, { reading: settled, subject: asked });
+    inFlight.set(id, { reading: settled, subject: asked, emptied: generation });
     return settled;
   }
 
@@ -106,9 +107,9 @@ export function factsKeeper(options: { source: () => GitHubSource; now?: () => D
     },
     forget(projectId) {
       const ids = projectId === undefined ? new Set([...kept.keys(), ...inFlight.keys()]) : [projectId];
+      // A read under way stays in flight until it ends, so that the next one waits for it.
       for (const id of ids) {
         kept.delete(id);
-        inFlight.delete(id);
         emptied.set(id, (emptied.get(id) ?? 0) + 1);
       }
     },

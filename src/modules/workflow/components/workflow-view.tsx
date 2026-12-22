@@ -1,19 +1,28 @@
 "use client";
 
+import { Plus, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { Board, ProjectSettings } from "../types";
-import { getLive, refreshBoard, type BoardAnswer } from "./api";
+import { getBoard, getLive, refreshBoard, type BoardAnswer } from "./api";
 import { BoardView, cardId } from "./board-view";
 import { FeatureDetail } from "./feature-detail";
 import { GateLegend } from "./gate-mark";
 import { GitHubStatus } from "./github-status";
 import { LiveStrip } from "./live-strip";
+import { MetricsView } from "./metrics-view";
+import { Misses } from "./misses";
+import { ProjectForm } from "./project-form";
 import { readsLedger } from "./reads";
+import { SetupPanel, type SetupStart } from "./setup-panel";
 import { WorkflowShell } from "./shell";
 
 /** How often the strip asks while the page is visible (W15). */
 const ASK_EVERY_MS = 3_000;
+
+/** The address of a project's board, or of the page itself when no project is named. */
+const pageOf = (key: string | null) => (key === null ? "/workflow" : `/workflow?project=${encodeURIComponent(key)}`);
 
 /** A `<select>` of the tracked projects. Choosing one opens its board. */
 function ProjectPicker({ projects, current }: { projects: ProjectSettings[]; current: string }) {
@@ -24,7 +33,7 @@ function ProjectPicker({ projects, current }: { projects: ProjectSettings[]; cur
       <select
         data-testid="project-picker"
         value={current}
-        onChange={(event) => router.push(`/workflow?project=${encodeURIComponent(event.target.value)}`)}
+        onChange={(event) => router.push(pageOf(event.target.value))}
         className="h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {projects.map((project) => (
@@ -38,15 +47,23 @@ function ProjectPicker({ projects, current }: { projects: ProjectSettings[]; cur
 }
 
 /**
- * One project's tracker: the strip, GitHub's state, the board and the opened card. It
- * opens with the board the server read, and then follows the strip's answers.
+ * One project's tracker: the strip, GitHub's state, the board with the opened card, the
+ * loop metrics and the setup panel. It opens with the board the server read, and then
+ * follows the strip's answers.
  */
 function Tracker({ projects, initial }: { projects: ProjectSettings[]; initial: Board }) {
   const [board, setBoard] = useState(initial);
-  const [reading, setReading] = useState(false);
+  // The reads the owner asked for that are under way: Refresh, and the read after a change made on the page.
+  const [underWay, setUnderWay] = useState(0);
+  const reading = underWay > 0;
   // Why the board on show could not be read again, when it could not.
   const [trouble, setTrouble] = useState<"refused" | "gone" | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // The setup panel, when it is open: where it starts, and the count of the clicks that asked for it.
+  const [setup, setSetup] = useState<{ start: SetupStart; asked: number } | null>(null);
+  const router = useRouter();
+  const boardHeading = useRef<HTMLHeadingElement>(null);
+  const setupButton = useRef<HTMLButtonElement>(null);
   const projectId = initial.project.id;
   const [reads] = useState(readsLedger);
   const lost = trouble === "gone";
@@ -99,17 +116,28 @@ function Tracker({ projects, initial }: { projects: ProjectSettings[]; initial: 
   /** A read the owner asked for. Of two that cross, the one asked for last is the one shown. */
   async function read(ask: (projectId: string) => Promise<BoardAnswer>) {
     const mine = reads.start();
+    setUnderWay((count) => count + 1);
     const answer = await ask(projectId);
+    setUnderWay((count) => count - 1);
     if (!mine.end()) return;
     if (answer === "gone") return setTrouble("gone");
     if (answer) setBoard(answer);
     setTrouble(answer ? null : "refused");
   }
 
-  async function refresh() {
-    setReading(true);
-    await read(refreshBoard);
-    setReading(false);
+  const refresh = () => read(refreshBoard);
+
+  /**
+   * Reads the board again after the page changed a feature, a miss or the project's files.
+   * The form that made the change waits for it, so what it changed is on the page before
+   * it can be used again.
+   */
+  const reload = () => read(getBoard);
+
+  /** Opens another project, or the page itself. The list of projects is read again on the way. */
+  function openProject(key: string | null) {
+    router.push(pageOf(key));
+    router.refresh();
   }
 
   function closeCard(key: string) {
@@ -120,7 +148,24 @@ function Tracker({ projects, initial }: { projects: ProjectSettings[]; initial: 
 
   const opened = board.features.find((feature) => feature.key === openKey) ?? null;
   return (
-    <WorkflowShell action={<ProjectPicker projects={projects} current={board.project.key} />}>
+    <WorkflowShell
+      action={
+        <div className="flex flex-wrap items-center gap-3">
+          <ProjectPicker projects={projects} current={board.project.key} />
+          <Button
+            variant="outline"
+            size="sm"
+            ref={setupButton}
+            data-testid="setup-open"
+            aria-expanded={setup !== null}
+            onClick={() => setSetup((now) => (now ? null : { start: "top", asked: 0 }))}
+          >
+            <Settings2 aria-hidden />
+            Setup
+          </Button>
+        </div>
+      }
+    >
       <LiveStrip live={board.live} />
       <GitHubStatus github={board.github} reading={reading} onRefresh={refresh} />
       {trouble === "refused" && (
@@ -142,19 +187,31 @@ function Tracker({ projects, initial }: { projects: ProjectSettings[]; initial: 
         </p>
       )}
       <section aria-labelledby="board-heading" className="flex flex-col gap-3">
-        <div>
-          <h2 id="board-heading" className="text-base font-semibold">
-            {board.project.name}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            <code className="font-mono text-[0.9em] text-foreground">{board.project.repo}</code> on GitHub
-            {board.project.defaultBranch && (
-              <>
-                , default branch{" "}
-                <code className="font-mono text-[0.9em] text-foreground">{board.project.defaultBranch}</code>
-              </>
-            )}
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div>
+            <h2 id="board-heading" ref={boardHeading} tabIndex={-1} className="text-base font-semibold outline-none">
+              {board.project.name}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              <code className="font-mono text-[0.9em] text-foreground">{board.project.repo}</code> on GitHub
+              {board.project.defaultBranch && (
+                <>
+                  , default branch{" "}
+                  <code className="font-mono text-[0.9em] text-foreground">{board.project.defaultBranch}</code>
+                </>
+              )}
+            </p>
+          </div>
+          {/* The form is in Setup (PRD Addendum F, the page). This opens the panel at it. */}
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="feature-add"
+            onClick={() => setSetup((now) => ({ start: "feature", asked: (now?.asked ?? 0) + 1 }))}
+          >
+            <Plus aria-hidden />
+            Add a feature
+          </Button>
         </div>
         <BoardView
           features={board.features}
@@ -169,21 +226,65 @@ function Tracker({ projects, initial }: { projects: ProjectSettings[]; initial: 
           </p>
         )}
       </section>
-      {opened && <FeatureDetail feature={opened} onClose={() => closeCard(opened.key)} />}
+      {opened && (
+        <FeatureDetail feature={opened} onClose={() => closeCard(opened.key)}>
+          <Misses
+            key={opened.id}
+            feature={opened}
+            onChanged={reload}
+            onRemoved={() => {
+              setOpenKey(null);
+              // The card and its panel are gone with the feature: the board's heading takes the keyboard.
+              boardHeading.current?.focus();
+              return reload();
+            }}
+          />
+        </FeatureDetail>
+      )}
+      <MetricsView metrics={board.metrics} />
+      {setup && (
+        <SetupPanel
+          project={board.project}
+          start={setup.start}
+          asked={setup.asked}
+          onClose={() => {
+            setSetup(null);
+            // Back to the button that opens the panel, so the keyboard is not left on one that is gone.
+            setupButton.current?.focus();
+          }}
+          onFeature={reload}
+          onProject={openProject}
+          onChanged={() => {
+            // The picker shows the project's name, which the server lists.
+            router.refresh();
+            return reload();
+          }}
+        />
+      )}
     </WorkflowShell>
   );
 }
 
-/** The Workflow page (W1). With no tracked project there is no board to show. */
+/** The Workflow page (W1). With no tracked project it shows the form that adds one (W20). */
 export function WorkflowView({ projects, initial }: { projects: ProjectSettings[]; initial: Board | null }) {
+  const router = useRouter();
   if (!initial) {
     return (
       <WorkflowShell>
-        <div data-testid="workflow-empty" className="max-w-prose rounded-lg border bg-card px-4 py-3 text-sm">
-          <p className="mb-1 font-medium">No project is tracked yet</p>
-          <p className="text-muted-foreground">
-            A tracked project is a GitHub repository, with the features you want to follow through the eight stages.
-          </p>
+        <div data-testid="workflow-empty" className="flex max-w-2xl flex-col gap-4 rounded-lg border bg-card px-4 py-4">
+          <div className="text-sm">
+            <p className="mb-1 font-medium">No project is tracked yet</p>
+            <p className="max-w-prose text-muted-foreground">
+              A tracked project is a GitHub repository, with the features you want to follow through the eight stages.
+              Name one to start its board.
+            </p>
+          </div>
+          <ProjectForm
+            onAdded={(project) => {
+              router.push(pageOf(project.key));
+              router.refresh();
+            }}
+          />
         </div>
       </WorkflowShell>
     );

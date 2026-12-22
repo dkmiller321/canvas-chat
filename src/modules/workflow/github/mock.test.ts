@@ -118,7 +118,12 @@ describe("the fake GitHub (docs/E2E_TESTS.md §9.4)", () => {
   });
 
   it("has an upkeep run 2 days old, or 20 in the script upkeep-stale", async () => {
-    const days = async () => (Date.now() - Date.parse((await read([])).upkeep?.[0]?.startedAt ?? "")) / 86_400_000;
+    // The read comes first: with the clock read first, a millisecond passing before the fake
+    // dated its run made the run 1.99 days old, and the test failed once in a full run.
+    const days = async () => {
+      const startedAt = Date.parse((await read([])).upkeep?.[0]?.startedAt ?? "");
+      return (Date.now() - startedAt) / 86_400_000;
+    };
     expect(Math.floor(await days())).toBe(2);
     pickScript("upkeep-stale");
     expect(Math.floor(await days())).toBe(20);

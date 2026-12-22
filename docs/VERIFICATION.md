@@ -1219,3 +1219,94 @@ At 820 pixels the board scrolls inside itself and the page does not scroll sidew
 **Surprises.**
 - All four scenarios passed on their first run, and the review still found a path where the page's own timer had GitHub read. E2E-108 asserts that the strip adds no call, with facts kept; nothing asked what the page does with none kept.
 - The reviewer found the timer's dead end (one bad answer, and it never asks again) by running the components against a server it scripted itself. The suite's server never answers badly.
+
+## Stage 29 — Misses, metrics and setup (2026-12-21)
+
+**Built.** The rest of the Workflow page. An opened card lists its feature's misses and holds the form that logs one (W16); a miss logged without a pull request can be given one later, where it is listed. Loop metrics under the board (W17): four counts in a line of words, and a chart of misses by the stage that should have caught them, drawn as plain SVG with the same numbers in a table. The setup panel (W18): the form that adds a feature, the reporter script and the hooks snippet with a Copy button each, what the reporter sends, the date the hook format was read, the project's name and files (W21), a form that tracks another project, and "Stop tracking". With no project the page shows the form that adds one (W20). The reporter (W19) is one file with no dependency, kept as text in the module (`reporter.ts`) and tested by running that text with Node as a hook would.
+
+**Commands.**
+
+| Command | Result |
+| --- | --- |
+| `pnpm format:check` | clean |
+| `pnpm typecheck` | clean |
+| `pnpm test` | 949 passed in 64 files before the review; 953 in 64 files after its fixes (the reporter's and the keep's new tests) |
+| `pnpm test:e2e --grep @stage29` (with stage 28's) | 8 passed (1.1 min) on the first run with the stage wired up |
+| `pnpm test:e2e --grep-invert "@smoke\|@modules-off"` (stages 0 to 29) | 109 passed (6.7 min) before the form moved into Setup; 109 passed (6.6 min) before the review; 109 passed (6.6 min) after its fixes |
+| `MODULES_OFF=1 pnpm test:e2e` (the switched-off run) | 3 passed (32.4 s) before the review; 3 passed (32.2 s) after its fixes |
+| `pnpm test:e2e --grep "@stage2[6789]"`, after the review's fixes | 15 passed (1.2 min) |
+| `pnpm test:e2e --list`, with `RUN_SMOKE=1`, and with `MODULES_OFF=1` | 109 scenarios in 30 files; 117 with the 8 smoke tests; 3 in the switched-off run |
+
+Every run used the throwaway database on port 5439 with `MOCK_LLM=1`. No assertion of a spec was edited in this stage.
+
+**Walked with the `playwright-headless` MCP server** (dev server on port 3456, a 1280 by 900 window):
+
+| Scenario | Result | Observed |
+| --- | --- | --- |
+| E2E-109 A project and a feature from the page | matched | With no project the page showed the form. "not a repo" was refused with "The repository is written owner/name, as on GitHub." and nothing was stored. `mock/tracked` opened the board at `/workflow?project=tracked` with no card. "Add a feature" opened Setup with the cursor in the key; typing `beta` filled the title, `specs/beta.md`, `tests/beta`, `src/beta` and the branch. The card came up in column 6, the form emptied and said "beta is on the board." `Bad Key` was refused with the sentence about keys, and the board kept one card. A feature with `docs/PRD.md` and the marker `## Addendum F` came up with gate 1 verified, and its row read "docs/PRD.md is on main and holds the line ## Addendum F." Removing it left `beta`, closed the panel and put the keyboard on the board's heading |
+| E2E-110 Misses on the page | matched | An empty form was refused with "Say what was missed, in 1 to 500 characters." A miss with pull request 5 was listed as open, with a link to the pull request; row 7 went to waiting ("1 of 1 miss has no merged pull request yet.") and the card's count of waiting gates to 2. A second miss with a merged pull request was listed as closed, and the counts read 2 logged, 1 closed, 0 rules, 1 test. Removing the first left one item and row 7 verified |
+| E2E-111 Loop metrics | matched | With no miss: zeros and "No miss is logged yet." With four misses: 4 logged, 2 closed, 1 rule, 1 test; "Verify lets the most through: 3 of the 4 misses."; the bars and the table's rows both read 0, 0, 1, 0, 3, 0, 0, 0. With no token and a Refresh: 4 logged, and the other three unknown |
+| E2E-112 The setup panel and the reporter | matched | The panel named both files and "…on Dec 21, 2026." The snippet was the JSON of §9.3 with `http://127.0.0.1:3456` and `tracked`; both Copy buttons filled the clipboard. The copied reporter, saved and run by hand as a hook with a Write and then a Bash `pnpm test`, exited 0 in under 300 ms each time (and in 235 ms with the server stopped). The stored events held the tool, `src/delta/secret.ts`, the branch and stage 5 for the test run, and none of the file's content or the command. An open page showed the event on the strip and the card in column 5 within the next poll. This walk used the reporter as it was before the review; the scenario, which copies the script from the page and runs it, passed again with the rewritten one, and the hand run was repeated (below) |
+
+**Looked at, beyond the scenarios.**
+
+| Check | Observed |
+| --- | --- |
+| The chart, light and dark | Bars are SVG, 24 pixels wide, each centred under its board column, the count on the cap. Tab reaches the chart once and the arrow keys move along the bars. The four counts were first set as four big numbers; they read as a dashboard nobody asked for, and became one quiet line of words |
+| The project's files (W21) | Changing the CI workflow to a file that is not there turned gate 2 to "not started" with ".github/workflows/none.yml is not on main."; naming the upkeep workflow turned gate 8 to verified; the new name showed in the picker, the heading and the panel. `../outside.md` was refused with "A path has no empty part and no `..`." |
+| A miss without a pull request | Listed as open, "no pull request adds it yet", with a field "Its pull request" and "Name it". Naming pull request 4 made it closed with a link, row 7 verified and the count of closed loops 1 |
+| A second project, and stopping it | "Track another project" opened the new board (its repository is not in the fake: `github-error` said not found, and the board stayed usable); the picker listed both. "Stop tracking Elsewhere" asked first, then returned to the first project with its card |
+| Setup, light and dark | Read as one panel in both themes: sections in the order of DECISIONS #156 |
+
+**Defects found and fixed.**
+- The first build opened the form that adds a feature above the board. Addendum F's page section puts it in Setup. Found by reading the page section against the page before the review; the form was moved, and the scenario and the walk were run again.
+- A field's hint was inside its `<label>`, so a screen reader would have read the whole hint as the field's name ("Key Lower-case letters, digits…"). Found when a hand walk looked for the field named "Name" and got the key instead, because the key's hint contains the word "names". The hint is now the field's description (`aria-describedby`).
+- An earlier draft of the reporter passed a fraction of a millisecond to `AbortSignal.timeout`, which throws. The script's rule that nothing may fail the tool call hid the error, and the reporter sent nothing. Found by running a copy with the error printed.
+- A unit test from stage 27 failed once in a full run: it read the clock before the fake dated its upkeep run, so the run was 1.99 days old and not 2. The test now reads the clock after. It then passed in three full runs.
+- The sixteen defects of the review, in the table below.
+
+**Reviewed by a fresh subagent.** It was given the staged diff of this stage (13 files), Addendum F, §9 and thirteen choices the build had made, and asked for correctness only. It read the staged files, extracted the reporter's text unchanged and ran it as a program 33 times with inputs of its own (a 20 MB file, input that is not JSON, standard input that never closes, a stand-in for Git that answers after 4 seconds, a server that hangs), and ran the module's unit tests on 2 and on 4 cores. It found nothing that blocks the stage: in no run did the reporter send content, a command or a prompt, exit with anything but 0, or print. It listed 16 smaller defects:
+
+| Finding | What was done |
+| --- | --- |
+| The check for a test command was wrong both ways. A commit message that holds "pnpm test passes", a here-document and `vitest --version` reported Verify; `pnpm vitest run`, `pnpm -r test`, `env CI=1 pnpm test`, `pnpm.cmd test` and 24 more reported nothing | Fixed: the reporter reads the line as commands (DECISIONS #164). The unit tests hold 52 commands that count and 23 that do not, the reviewer's among them |
+| A write during a read put two reads of GitHub in flight for one project, against "one read in flight for each project". The line is stage 27's; this stage's page reaches it | Fixed in the keep, with a unit test that counts the reads in flight (DECISIONS #169) |
+| With no time left, the reporter gave Git a limit of 0, which Node reads as none. With a slow Git, 6 of the reviewer's 56 runs took 5.8 seconds | Fixed: the time left is never 0 (DECISIONS #163) |
+| A path was counted from the folder Claude Code was started in, not from the repository's top | Fixed: the nearest folder above that holds `.git` (DECISIONS #167), with a unit test started in `packages/web` |
+| A folder given the POSIX way with a file given the Windows way produced an absolute path, which the server refused, so the whole event was lost. The same for a file named `a\b.ts` or `c:x.ts`; and a top folder named `..hidden` lost its path | Fixed: a path the tracker would refuse is left out and the event still goes; `..hidden` keeps its path (DECISIONS #168), with unit tests |
+| Under twice as many busy processes as cores, the reporter took 2.3 seconds, and 16 of 18 started at once posted nothing | The limit is 1.5 seconds now, not 1.7. Beyond that it is recorded, not fixed (DECISIONS #163) |
+| A removal that failed said nothing | Fixed for a miss, a feature and a project: the server's sentence is shown (DECISIONS #160) |
+| Copy did nothing where the browser gives no clipboard, such as the app's address on a local network | Fixed: the text is selected, and the button says so (DECISIONS #172) |
+| The keyboard's focus was lost after "Close setup", after a miss was removed and after "Name it" | Fixed (DECISIONS #173) |
+| The settings form stored a space typed around the instruction file and the CI workflow | Fixed: every field is trimmed |
+| Text that is no number in the pull request field logged the miss with no pull request | Fixed: the form says "A pull request is named by its number, such as 12." (DECISIONS #174) |
+| A second repository of the same name could not be tracked from the page | Fixed: the form takes a key (DECISIONS #171) |
+| The repository could not be changed in Setup, though W21 and the API allow it | Fixed: Setup has the field |
+| After a write nothing showed that the board was being read again, and the form could be used meanwhile | Fixed: the form waits for the board, and Refresh shows the read (DECISIONS #170) |
+| The README promised a link to the evidence for every gate | Fixed: "where GitHub has a page for the fact", as W8 says |
+| A count's value stood before its term in the list; a label on a block with no role; "Node 18 or later and nothing else", though the branch needs Git | Fixed, all three |
+
+It also wrote, under "not checked", a guess that Node 18 may take `localhost` for `::1` alone. A probe on Node 22 with that choice switched off confirmed it (connection refused against a server on `127.0.0.1`). The reporter now tries `127.0.0.1` once when `localhost` cannot connect (DECISIONS #166).
+
+**Walked again after the review's fixes** (the same server and window):
+
+| Check | Observed |
+| --- | --- |
+| A second repository of the same name | `other/tracked` was refused with "The key tracked is taken."; with the key `tracked-two` it opened its own board |
+| The repository and two paths changed in Setup, with spaces typed around them | Stored as `mock/tracked`, `CLAUDE.md` and `.github/workflows/ci.yml`; the board's line read "mock/tracked on GitHub, default branch main" and GitHub's state was read |
+| Close setup, from the keyboard | The focus was on the Setup button |
+| "Stop tracking", refused by the server once | "The server could not remove it." beside the button, and both projects still tracked; the second try removed it |
+| `1e` typed as a miss's pull request | The field's value was empty and its content unreadable; the form said so and logged nothing |
+| A miss logged while the board's read was held back for 2.5 seconds | The form's button and Refresh were disabled until the read ended, and the miss was listed when it did |
+| "Name it" with nothing typed, then with 4 | The sentence about a number; then the miss was closed and had the focus |
+| A miss's removal, refused once and then allowed | The server's sentence in the miss, and the miss still listed; then removed, with the focus on "Misses" |
+| A feature's removal, refused | The server's sentence beside the button, and the card still on the board |
+| A feature added while the board's read was held back for 2 seconds | The form stayed disabled and said nothing; when the card was on the board it said "gamma is on the board." |
+| Copy with no clipboard in the browser | The button read "Selected: copy it with the keyboard", and the selection was the snippet |
+| The reporter by hand, after the rewrite (192 lines) | An edit: 134 ms, exit 0, the tool, the branch and `src/modules/workflow/reporter.ts`, with none of the content. `cd x && SECRET=1 pnpm test:e2e --grep @stage29`: 125 ms, stage 5 and no command. A server that never answers: 1,533 ms. A server that is down: 153 ms. Nothing printed in any run |
+
+**Surprises.**
+- The reviewer's most serious finding about the page was in stage 27's code. Nothing wrote during a read until this stage's page did.
+- A commit message is a shell command. Claude Code writes its commits with a here-document, so the first version of the reporter would have reported Verify for every commit whose message said that the tests pass.
+- Putting the reviewer's 52 commands into one unit test made the test fail: fifty reporters started at once starved each other until the slowest gave up before posting. They now run six at a time.
+- A unit test from stage 27 failed once in a full run at this stage, on a difference of a millisecond between two reads of the clock.

@@ -425,3 +425,32 @@ Tags: **[env]** machine/setup · **[contract]** E2E_TESTS.md · **[prd]** PRD ga
 
 116. **[verify] The reviewer scripted the app's own server.** It bundled the staged components and answered their requests itself: a 200 that was not JSON, a 404, a request that hangs. One bad answer stopped the page's timer for good. The suite's server never answers badly, so no scenario could have shown it.
    - *Kit change:* for a page that polls, section 9 should list unit tests for its reads: an answer that is not the expected one, no answer, and one that never comes.
+
+### 2026-12-21 · v1.6 misses, metrics and setup (stage 29)
+
+117. **[build] The page drifted from the page section of its own addendum.** The addendum puts the form that adds a feature in Setup. The build opened it above the board, where it read well, and all four scenarios passed: they find the form by its test ids, wherever it is. It was found by reading the page section against the page, line by line, before the review.
+   - *Kit change:* the workflow for a stage that builds a page should have a step before the review: read the PRD's page section against the page as built, one numbered part at a time. A scenario cannot see where a thing is.
+
+118. **[build] A program that may never fail hides its own bugs.** The reporter exits 0 whatever happens, and prints nothing, so that it cannot fail a tool call. A draft of it passed a fraction of a millisecond to `AbortSignal.timeout`, which throws; the catch-all swallowed it and the reporter sent nothing, quietly. It was found by running a copy with the error printed.
+   - *Kit change:* when the contract says "never fails", it should also name a way to see why nothing happened (a variable that makes it print), or list a unit test that the program does send in the plain case. This build has the second.
+
+119. **[verify] A field's hint inside its label becomes its name.** The form's hints were inside each `<label>`, so the key's name for a screen reader was the label and two sentences. Nothing failed. A hand walk that looked for the field named "Name" typed into the key, because the key's hint has the word "names" in it, and the walk timed out.
+   - *Kit change:* section 9's accessibility line for a form should say that a field's name is its label alone, and one scenario should find a field by its exact name.
+
+120. **[verify] A test read the clock before the thing it timed.** A unit test of the fake GitHub asked "is the upkeep run 2 days old?" with `Date.now()` read before the fake dated the run. A millisecond between the two made it 1.99 days, and the test failed once, in one full run of 949 tests, three stages after it was written.
+   - *Kit change:* a rule for the kit's test notes: when a test compares a time with now, the thing under test runs first and the clock is read after, or the clock is passed in.
+
+121. **[contract] "A shell command that runs tests" was specified by examples of one kind.** Section 9.6 says the test commands of the common runners are stage 5 and other commands are not. The build tested eighteen commands that run tests and eight plain ones that do not. The reviewer tried text that only looks like a run: a commit message with "pnpm test passes" in it, a here-document, `vitest --version`, Gradle with `-x test`. All reported Verify. It also found twenty-eight real runs that reported nothing (`pnpm vitest run`, `pnpm -r test`, `env CI=1 pnpm test`, `pnpm.cmd test`).
+   - *Kit change:* when the contract asks a program to recognise a kind of input, section 9.6 should name three lists: what must count, what must not, and what looks like it and must not (quoted, inside a message, asking for the version).
+
+122. **[verify] The review's worst finding was outside the diff.** Stage 29's page reads the board again after each write. That reached a line of stage 27's keep which dropped a read under way, so two reads of GitHub ran for one project. Stage 27's own review could not see it: nothing wrote during a read then.
+   - *Kit change:* the brief for a stage's reviewer should say that code from earlier stages is in scope wherever this stage calls it in a new way, and ask for those calls by name.
+
+123. **[contract] Two words for two folders.** W19 says "the file's path inside the repository", and section 9.6 says "a file outside the project". The build took the project's folder, the one Claude Code was started in. Started below the repository's top, every path was wrong or missing.
+   - *Kit change:* where a contract speaks of a path, it should say which folder the path is counted from, and what happens when the tool is started in a folder below it.
+
+124. **[build] A test of a program with a time limit started fifty of them at once.** The reporter stops itself after 1.5 seconds. A unit test ran 52 reporters together; the slowest ran out of time before it had posted, and the test failed on its own load. It was also the reviewer's sixth finding, made by accident.
+   - *Kit change:* a note for the kit's test rules: programs with a time limit are run a few at a time in tests, and the number is written down.
+
+125. **[verify] A reviewer's "not checked, a guess" is the builder's next probe.** The reviewer guessed that Node 18 may take `localhost` for `::1` while the app listens on `127.0.0.1`, and could not check it without Node 18. One flag on Node 22 (`--no-network-family-autoselection`) showed it in a minute: connection refused. The owner's own container listens on `127.0.0.1`, so every event from a page opened at `localhost` could have been dropped in silence.
+   - *Kit change:* the workflow should say that each line under a review's "not checked" is either probed or recorded as a known risk, by name. None is left as it is.

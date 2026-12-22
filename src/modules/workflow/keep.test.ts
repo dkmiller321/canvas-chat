@@ -111,6 +111,36 @@ describe("what is kept of GitHub's facts (W12)", () => {
     expect(reads()).toBe(2);
   });
 
+  it("has one read in flight for a project, also when the keep is emptied during a read", async () => {
+    // Refresh is reading, a miss is logged, and the page asks for the board again.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let running = 0;
+    let most = 0;
+    const { keeper, reads } = setup({
+      repo: async () => {
+        most = Math.max(most, ++running);
+        await gate;
+        running--;
+        return { defaultBranch: "main" };
+      },
+    });
+    const after: Subject = { ...subject, missPulls: [9] };
+    const early = keeper.refresh(subject);
+    keeper.forget(subject.project.id);
+    // The same question after the keep was emptied is not answered by the read from before.
+    const again = keeper.current(subject);
+    const changed = keeper.current(after);
+    await Promise.resolve();
+    expect(reads()).toBe(1);
+    release();
+    const [first, second, third] = await Promise.all([early, again, changed]);
+    expect(most).toBe(1);
+    expect(reads()).toBe(3);
+    expect(second).not.toBe(first);
+    expect(keeper.kept(after)).toBe(third);
+  });
+
   it("does not answer for a project that has changed since the read, even when nothing emptied the keep", async () => {
     // A request reads its rows, a write lands and empties the keep, and only then does the request ask for the facts.
     const { keeper, calls, reads } = setup();

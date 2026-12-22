@@ -79,6 +79,11 @@ mindmap
       OpenRouter balance
       Spend by day and by model
       Low-balance warning
+    Workflow
+      Eight-stage board for each project
+      Verified only by GitHub
+      Live strip from Claude Code hooks
+      Misses and loop metrics
 ```
 
 | Area | What you get | Status |
@@ -112,6 +117,10 @@ mindmap
 | **Usage** | Your OpenRouter balance, how long it lasts at the pace of the last week, and a warning when it runs low | ✅ |
 | | What the app's key has spent today, this week, this month and in all, with its limit and expiry | ✅ |
 | | The last 30 days of the whole account: a bar for each day, and a table by model with cost, requests and tokens | ✅ |
+| **Workflow** | Where each feature of a project stands in an eight-stage build method: a board with a column for each stage, a card for each feature and a mark for each gate (verified, failed, waiting on you, reported, not started) | ✅ |
+| | A stage is verified only by a fact on GitHub, read with GET requests: the spec on the default branch, tests committed before the code, passing checks, an approving review. Each gate has a sentence and, where GitHub has a page for the fact, a link to it | ✅ |
+| | A live strip of what the agent is doing, from the tracked repository's Claude Code hooks. An event carries a tool name, a path, a stage and a time, and never file contents | ✅ |
+| | Misses logged against the stage that should have caught them, open until the pull request with the test or the rule is merged, and loop metrics that show which stage lets the most through | ✅ |
 | **Planned** | User-defined custom quick actions | 🔜 |
 
 ---
@@ -233,6 +242,16 @@ Each button shows what it will cost, each clip lists what it has cost, and the p
 
 The numbers are read from OpenRouter when you open the page and kept for a minute; **Refresh** reads them again. Each section loads on its own, so a missing or rejected key is explained in its own section and the rest still shows. The page only reads: it cannot buy credits or change a key.
 
+### Workflow
+
+**Where each feature stands, and who says so.** Open **Workflow** in the sidebar and name a GitHub repository to track. Each of its features gets a card on a board of eight columns, one for each stage of the build method: Specify, Prepare, Define done, Build, Verify, Review, Close loop and Maintain. A card carries a mark for each stage. Open it for a sentence about each one and, where GitHub has a page for the fact, a link to it.
+
+**The agent's word is a report.** The repository's Claude Code hooks post an event after each edit and each command: the tool, the file's path, the branch and the time, and never a file's contents, a command or a prompt. Events drive the strip that shows what the agent is doing now, and they mark a stage as reported. A stage is verified only when GitHub shows it: the spec on the default branch, tests committed before the code, the checks of the latest commit, an approving review. Without a GitHub token the page still shows what was reported and says what a token adds.
+
+**Misses close the loop.** When something gets through, log it on the feature's card with the stage that should have caught it and the pull request that adds the test or the rule. It stays open until that pull request is merged. The loop metrics count misses for each stage, so the stage that lets the most through is plain.
+
+**Setup** on the page has the form that adds a feature and the two things a tracked repository needs: a small reporter script, and a hooks snippet for its `.claude/settings.json`. The page only reads GitHub: it cannot start an agent, comment, or change a repository.
+
 ---
 
 ## Quick start
@@ -324,9 +343,10 @@ flowchart LR
 - **Everything is versioned.** Every change by the AI or the user is stored as an immutable artifact version in Postgres. Diffs, restore and branching are built on that history.
 - **Diagrams are converted in the browser.** Mermaid becomes Excalidraw shapes through `mermaid-to-excalidraw`. Everything else (Mermaid class, state, ER and mind-map diagrams, JSON graphs, DOT, PlantUML and D2) is parsed into one neutral graph by our own parsers, then laid out as a compound graph and styled. PlantUML sequence diagrams are translated to Mermaid. DOT, PlantUML and D2 are also parsed on the server, so the model gets line-numbered syntax errors back.
 - **Exports render on the server.** PDF uses headless Chromium, DOCX uses the `docx` library, and diagram embeds are rendered into both.
-- **Features are modules.** Chat, Diagrams, Evals, Video and Usage each keep their code in `src/modules/<id>/`. One list in `src/modules/index.ts` declares what each adds: its sidebar entry, startup work, test reset, and its tools, artifact kinds and instructions for a chat turn. The shell is built from that list. A unit test fails when code reaches into a module from outside, or when one module imports another without a declared link (Chat uses Diagrams; Evals uses both). Evals and Video can be switched off with `DISABLED_MODULES` in `.env`.
+- **Features are modules.** Chat, Diagrams, Evals, Video, Usage and Workflow each keep their code in `src/modules/<id>/`. One list in `src/modules/index.ts` declares what each adds: its sidebar entry, startup work, test reset, and its tools, artifact kinds and instructions for a chat turn. The shell is built from that list. A unit test fails when code reaches into a module from outside, or when one module imports another without a declared link (Chat uses Diagrams; Evals uses both). Evals, Video, Usage and Workflow can be switched off with `DISABLED_MODULES` in `.env`.
 - **Video runs as jobs.** A clip is a row in Postgres that moves through states (still pending, still ready, video pending, video ready, failed). A worker inside the server picks up waiting clips, runs at most two video jobs at a time, retries a failed job once, and carries on with unfinished clips after a restart. Every paid call is recorded, and the spending cap is checked before each one.
 - **Usage only reads.** The Usage page is three GET requests to OpenRouter, made on the server with keys that never reach the browser. Each answer is kept in memory for 60 seconds with one call in flight, so reloading the page calls nothing, and nothing is stored.
+- **Workflow never takes the agent's word.** Events from a tracked repository's hooks are stored append-only and can mark a stage as reported, no more. Pure functions turn GitHub's facts into a verdict for each stage, and only a verdict verifies or fails one. GitHub is read with GET requests and a token that stays on the server. A read is kept for 60 seconds, and the strip's question every 3 seconds never calls GitHub.
 
 | Layer | Tech |
 | --- | --- |
@@ -335,7 +355,7 @@ flowchart LR
 | Editors | Tiptap v3, CodeMirror 6, Excalidraw 0.18 |
 | AI | Vercel AI SDK, OpenRouter provider, scripted mock model |
 | Data | Postgres 16, Drizzle ORM |
-| Tests | Vitest (593 unit tests), Playwright (103 E2E specs) |
+| Tests | Vitest (953 unit tests), Playwright (120 E2E specs) |
 
 ---
 
