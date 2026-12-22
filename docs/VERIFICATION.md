@@ -1472,3 +1472,18 @@ This is the first time a stage was verified against the real GitHub with a token
 - **`.backups/` is not in `.dockerignore`.** The dumps are sent to Docker with the rest of the folder and stay in the build stage's cache on this machine. They are not in the image that runs. Adding the folder to `.dockerignore` is proposed to the owner.
 - **A failing test of a secret would print the secret.** `expect(text).not.toContain(token)` in SMOKE-7 and SMOKE-8 prints the expected text when it fails. The run above wrote its log to a file and read it back with the token replaced. Changing the three assertions so that a failure prints no secret is a change to a spec, and is proposed to the owner.
 - **To go back:** `docker tag canvas-chat-app:before-v16 canvas-chat-app:latest`, then start the stack. The v1.5 code should run on the upgraded database, since the migration only added tables; this was not tried. To remove the spare name: `docker rmi canvas-chat-app:before-v16`.
+
+**The first tracked project**
+
+The owner then asked for Canvas Chat to be registered on this stack. The project and its feature were added with requests to the app's own API, with the values given in the final report and a title for the card.
+
+| Step | Result |
+| --- | --- |
+| `POST /api/workflow/projects` | 201. "Canvas Chat" for `dkmiller321/canvas-chat`, with the key `canvas-chat`, `CLAUDE.md`, `.github/workflows/ci.yml`, no upkeep workflow, and `docs/KIT_FEEDBACK.md` as the lessons log. |
+| `POST …/features` | 201. `v1.6-workflow` on the branch of that name, titled "Workflow tracker (v1.6)". The spec is `docs/PRD.md` with the marker `## Addendum F`. The tests are the four stage specs and `e2e/workflow-helpers.ts`. The implementation is `src/modules/workflow` and `src/app/api/workflow`. |
+| The board, read with the real token | 200 in 2.6 s. `github.status` is `ok` and the default branch is `main`. Prepare is **verified**: "`CLAUDE.md` and `.github/workflows/ci.yml` are on `main`", with a link to the file on GitHub. The other seven are not started, each with its reason: `docs/PRD.md` is on `main` with no line that starts with `## Addendum F`; no commit touches the feature's paths; the branch is not on GitHub; there is no commit for checks to run on; there is no pull request; no miss is logged; the project names no upkeep workflow. The answer contains neither the token nor a key. |
+| A second read, and the strip's read | 9 ms and 8 ms. Both are kept answers. |
+| The page | The picker shows Canvas Chat. The card is in column 1 with its second mark filled and seven empty. The status reads "GitHub's facts were read just now", there is no setup note, the strip says no activity yet, and the four metrics are 0. No console error or warning. |
+| The database | `workflow_projects` and `workflow_features` have one row each. The other 13 tables are as they were after the upgrade, and the ten tables of the owner's data are as they were before it. |
+
+This is the token at work on the owner's stack, and the first stage verified for Canvas Chat's own feature. Of the three stages Addendum F's metric names for this feature, one is verified: Define done and Build need the branch on GitHub. Specify needs the addendum on `main`. No hook is installed, so nothing is reported yet.
